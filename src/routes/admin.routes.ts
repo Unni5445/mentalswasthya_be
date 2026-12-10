@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import AdminController from '../controllers/admin.controller';
+import ReviewController from '../controllers/review.controller';
 import { protect } from '../middlewares/protect.middleware';
 import { authorize } from '../middlewares/rbac.middleware';
 
@@ -185,6 +186,7 @@ router.get('/users/:userId', AdminController.getUserDetails);
  *         description: Status updated
  */
 router.patch('/users/:userId/status', AdminController.toggleUserStatus);
+router.delete('/users/:userId', AdminController.deleteUser);
 
 /**
  * @swagger
@@ -263,5 +265,11 @@ router.patch('/plans/:planId', AdminController.updatePlan);
  *         description: Plan deleted
  */
 router.delete('/plans/:planId', AdminController.deletePlan);
+
+// ─── Member stories & reviews (landing page content) ───
+router.get('/reviews', ReviewController.getAllReviews);
+router.post('/reviews', ReviewController.createReview);
+router.patch('/reviews/:reviewId', ReviewController.updateReview);
+router.delete('/reviews/:reviewId', ReviewController.deleteReview);
 
 export default router;

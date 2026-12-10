@@ -23,6 +23,7 @@ import musicRoutes from "./src/routes/music.routes";
 import affirmationRoutes from "./src/routes/affirmation.routes";
 import meditationRoutes from "./src/routes/meditation.routes";
 import supportRoutes from "./src/routes/support.routes";
+import reviewRoutes from "./src/routes/review.routes";
 import userRoutes from "./src/routes/user.routes";
 import subscriptionRoutes from "./src/routes/subscription.routes";
 import { sendStreakReminders } from "./src/services/streak.service";
@@ -89,6 +90,7 @@ app.use("/api/music", musicRoutes);
 app.use("/api/affirmation", affirmationRoutes);
 app.use("/api/meditation", meditationRoutes);
 app.use("/api/support", supportRoutes);
+app.use("/api/reviews", reviewRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/subscription", subscriptionRoutes);
 

@@ -11,6 +11,7 @@ import Affirmation from './affirmation.model';
 import Meditation from './meditation.model';
 import SupportMessage from './support.model';
 import CustomBreathingPreset from './custombreathingpreset.model';
+import Review from './review.model';
 
 export {
   User,
@@ -26,5 +27,6 @@ export {
   Meditation,
   SupportMessage,
   CustomBreathingPreset,
+  Review,
 };
 

@@ -189,6 +189,38 @@ class AdminController {
     }
   );
 
+  // Soft-deletes a user (same behaviour as a user deleting their own account; recoverable from the DB)
+  static deleteUser = asyncHandler(
+    async (req: Request, res: Response, next: NextFunction) => {
+      const { userId } = req.params;
+
+      if (String(req.user._id) === String(userId)) {
+        return next(new ErrorResponse('You cannot delete your own account', 400));
+      }
+
+      const user = await User.findById(userId);
+      if (!user) return next(new ErrorResponse('User not found', 404));
+      if (user.role === 'super_admin') {
+        return next(new ErrorResponse('Super admin accounts cannot be deleted from the panel', 403));
+      }
+
+      user.isActive = false;
+      user.refreshToken = null;
+      await user.softDelete();
+
+      await AuditLog.create({
+        actor: req.user._id,
+        org: user.org || null,
+        action: 'user_deleted',
+        targetModel: 'User',
+        targetId: user._id,
+        meta: { deletedByAdmin: true, email: user.email },
+      });
+
+      res.status(200).json(new ApiResponse(200, {}, 'User deleted successfully'));
+    }
+  );
+
   // ─── Plan Management ──────────────────────────────────────────────────────
 
   static getAllPlans = asyncHandler(
