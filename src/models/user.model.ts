@@ -15,6 +15,8 @@ export interface IUser extends Document, ISoftDelete {
   avatar?: string | null;
   appStartOption: 'first_login_of_day' | 'every_login' | 'manual';
   weeklyOff: string[];
+  streakReminderEnabled: boolean;
+  streakReminderTime: string;
   isActive: boolean;
   isEmailVerified: boolean;
   hasCompletedTour: boolean;
@@ -72,6 +74,9 @@ const userSchema = new Schema<IUser>(
       default: ['SUN'],
     },
 
+    streakReminderEnabled: { type: Boolean, default: true },
+    // 24h "HH:mm" in the server timezone (CRON_TIMEZONE, default Asia/Kolkata); 21:00 matches the old fixed time
+    streakReminderTime: { type: String, default: '21:00', match: /^([01]\d|2[0-3]):[0-5]\d$/ },
     isActive: { type: Boolean, default: true },
     isEmailVerified: { type: Boolean, default: false },
     hasCompletedTour: { type: Boolean, default: false },

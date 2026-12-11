@@ -35,3 +35,14 @@ export const markAllAsRead = async (userId: any) => {
     { isRead: true, readAt: new Date() }
   );
 };
+
+// Only what the bell shows (in-app, not streak-reminder bookkeeping) can be removed from the bell
+const visibleToBell = { channel: { $in: ['in_app', 'both'] }, type: { $ne: 'streak_reminder' } };
+
+export const deleteNotification = async (notificationId: string, userId: any) => {
+  return await Notification.findOneAndDelete({ _id: notificationId, user: userId, ...visibleToBell });
+};
+
+export const clearAllNotifications = async (userId: any) => {
+  return await Notification.deleteMany({ user: userId, ...visibleToBell });
+};

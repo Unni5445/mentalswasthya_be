@@ -66,5 +66,7 @@ router.patch('/:id/read', NotificationController.markRead);
  */
 router.patch('/read-all', NotificationController.markAllRead);
 router.post('/streak-reminders', NotificationController.triggerStreakReminders);
+router.delete('/', NotificationController.clearAll);
+router.delete('/:id', NotificationController.deleteOne);
 
 export default router;

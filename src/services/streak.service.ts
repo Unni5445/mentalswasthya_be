@@ -83,7 +83,9 @@ export const getStreak = async (userId: any) => {
   };
 };
 
-export const sendStreakReminders = async () => {
+// matchTime: only users whose chosen reminder time falls in the current 15-minute slot (used by the cron).
+// Without it (manual trigger) every enabled user is considered.
+export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) => {
   const tz = process.env.CRON_TIMEZONE || 'Asia/Kolkata';
   const nowInTz = new Date(new Date().toLocaleString('en-US', { timeZone: tz }));
   const DAY_CODES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -93,12 +95,22 @@ export const sendStreakReminders = async () => {
   const startOfDay = new Date(`${todayDateStr}T00:00:00.000+05:30`);
 
   // Find active users with verified emails
-  const users = await User.find({ isActive: true, isEmailVerified: true }).select('name email weeklyOff');
+  const nowHM = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+  const [nowH, nowM] = nowHM.split(':').map(Number);
+  const slotStart = nowH * 60 + Math.floor(nowM / 15) * 15;
+
+  const users = await User.find({ isActive: true, isEmailVerified: true, streakReminderEnabled: { $ne: false } }).select('name email weeklyOff streakReminderTime');
   let sentCount = 0;
   let skippedOffCount = 0;
 
   for (const user of users) {
     try {
+      if (opts.matchTime) {
+        const [h, m] = (user.streakReminderTime || '21:00').split(':').map(Number);
+        const userMin = h * 60 + m;
+        if (userMin < slotStart || userMin >= slotStart + 15) continue;
+      }
+
       const weeklyOff = user.weeklyOff?.length ? user.weeklyOff : ['SUN'];
 
       // Skip sending streak reminder if today is user's weekly off day

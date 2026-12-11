@@ -109,14 +109,17 @@ app.listen(PORT, () => {
   console.log(`server run successfully http://localhost:${PORT}`);
 
   // Schedule daily streak reminder cron job (default: 21:00 daily IST)
-  const streakCron = process.env.STREAK_REMINDER_CRON || "0 21 * * *";
+  // Reminders are per-user (profile -> Streak reminder), so by default check every 15 minutes and send to
+  // users whose chosen time falls in the current slot. Setting STREAK_REMINDER_CRON keeps the old single run.
+  const customCron = !!process.env.STREAK_REMINDER_CRON;
+  const streakCron = process.env.STREAK_REMINDER_CRON || "*/15 * * * *";
   const cronTimezone = process.env.CRON_TIMEZONE || "Asia/Kolkata";
   cron.schedule(
     streakCron,
     async () => {
       console.log("[Cron] Running daily streak reminders job...");
       try {
-        const res = await sendStreakReminders();
+        const res = await sendStreakReminders({ matchTime: !customCron });
         console.log("[Cron] Daily streak reminders finished:", res);
       } catch (err) {
         console.error("[Cron Error] Streak reminders job failed:", err);

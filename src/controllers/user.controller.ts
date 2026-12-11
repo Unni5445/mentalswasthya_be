@@ -16,6 +16,8 @@ const sanitizeUser = (user: any) => ({
   avatar: user.photoUrl || user.avatar || null,
   appStartOption: user.appStartOption,
   weeklyOff: user.weeklyOff && user.weeklyOff.length ? user.weeklyOff : ['SUN'],
+  streakReminderEnabled: user.streakReminderEnabled !== false,
+  streakReminderTime: user.streakReminderTime || '21:00',
   isActive: user.isActive,
   isEmailVerified: user.isEmailVerified,
   hasCompletedTour: user.hasCompletedTour ?? false,
@@ -57,6 +59,8 @@ class UserController {
       photoUrl,
       avatar,
       weeklyOff,
+      streakReminderEnabled,
+      streakReminderTime,
       appStartOption,
       currentPassword,
       newPassword,
@@ -97,6 +101,18 @@ class UserController {
       if (validDays.includes(upper)) {
         user.weeklyOff = [upper];
       }
+    }
+
+    if (typeof streakReminderEnabled === 'boolean') {
+      user.streakReminderEnabled = streakReminderEnabled;
+    }
+
+    if (streakReminderTime !== undefined) {
+      if (typeof streakReminderTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(streakReminderTime)) {
+        res.status(400).json(new ApiResponse(400, null, 'Reminder time must be in HH:mm (24-hour) format'));
+        return;
+      }
+      user.streakReminderTime = streakReminderTime;
     }
 
     if (appStartOption && ['first_login_of_day', 'every_login', 'manual'].includes(appStartOption)) {

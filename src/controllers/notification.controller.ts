@@ -28,6 +28,20 @@ class NotificationController {
     }
   );
 
+  static deleteOne = asyncHandler(
+    async (req: Request, res: Response, next: NextFunction) => {
+      await notificationService.deleteNotification(req.params.id, req.user._id);
+      res.status(200).json(new ApiResponse(200, {}, 'Notification removed'));
+    }
+  );
+
+  static clearAll = asyncHandler(
+    async (req: Request, res: Response, next: NextFunction) => {
+      const result = await notificationService.clearAllNotifications(req.user._id);
+      res.status(200).json(new ApiResponse(200, { deleted: result.deletedCount }, 'Notifications cleared'));
+    }
+  );
+
   static triggerStreakReminders = asyncHandler(
     async (req: Request, res: Response, next: NextFunction) => {
       const result = await streakService.sendStreakReminders();
