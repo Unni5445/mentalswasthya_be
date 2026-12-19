@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import AdminController from '../controllers/admin.controller';
 import ReviewController from '../controllers/review.controller';
+import SupportController from '../controllers/support.controller';
 import { protect } from '../middlewares/protect.middleware';
 import { authorize } from '../middlewares/rbac.middleware';
 
@@ -102,6 +103,7 @@ router.patch('/organizations/:orgId/subscription', AdminController.updateOrgSubs
  *         description: Global stats
  */
 router.get('/stats', AdminController.getGlobalStats);
+router.get('/stats/signups', AdminController.getSignupTrend);
 
 /**
  * @swagger
@@ -271,5 +273,15 @@ router.get('/reviews', ReviewController.getAllReviews);
 router.post('/reviews', ReviewController.createReview);
 router.patch('/reviews/:reviewId', ReviewController.updateReview);
 router.delete('/reviews/:reviewId', ReviewController.deleteReview);
+
+// ─── Support inbox (contact form messages) ───
+router.get('/support-messages', SupportController.listSupportMessages);
+router.patch('/support-messages/:id', SupportController.updateSupportMessage);
+router.delete('/support-messages/:id', SupportController.deleteSupportMessage);
+
+// ─── Corporate enquiries from the landing page form ───
+router.get('/corporate-enquiries', SupportController.listCorporateEnquiries);
+router.patch('/corporate-enquiries/:id', SupportController.updateCorporateEnquiry);
+router.delete('/corporate-enquiries/:id', SupportController.deleteCorporateEnquiry);
 
 export default router;

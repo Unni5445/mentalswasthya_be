@@ -9,6 +9,8 @@ export interface IUser extends Document, ISoftDelete {
   role: 'individual' | 'employee' | 'org_admin' | 'super_admin';
   org: mongoose.Types.ObjectId | null;
   giftCode?: string | null;
+  referralId?: string | null;
+  referredBy?: mongoose.Types.ObjectId | null;
   mobile?: string | null;
   designation?: string | null;
   photoUrl?: string | null;
@@ -17,6 +19,7 @@ export interface IUser extends Document, ISoftDelete {
   weeklyOff: string[];
   streakReminderEnabled: boolean;
   streakReminderTime: string;
+  streakReminderUpdatedAt?: Date | null;
   isActive: boolean;
   isEmailVerified: boolean;
   hasCompletedTour: boolean;
@@ -57,6 +60,9 @@ const userSchema = new Schema<IUser>(
 
     org: { type: Schema.Types.ObjectId, ref: 'Org', default: null },
     giftCode: { type: String, trim: true, default: null },
+    // Unique share code put in the invite link (?ref=...) so a friend's sign-up is credited to this user
+    referralId: { type: String, trim: true, unique: true, sparse: true, default: undefined },
+    referredBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     mobile: { type: String, trim: true, default: null },
     designation: { type: String, trim: true, default: null },
     photoUrl: { type: String, trim: true, default: null },
@@ -77,6 +83,8 @@ const userSchema = new Schema<IUser>(
     streakReminderEnabled: { type: Boolean, default: true },
     // 24h "HH:mm" in the server timezone (CRON_TIMEZONE, default Asia/Kolkata); 21:00 matches the old fixed time
     streakReminderTime: { type: String, default: '21:00', match: /^([01]\d|2[0-3]):[0-5]\d$/ },
+    // When the user last changed the reminder on/off or time; a reminder already sent before that doesn't block a new one
+    streakReminderUpdatedAt: { type: Date, default: null },
     isActive: { type: Boolean, default: true },
     isEmailVerified: { type: Boolean, default: false },
     hasCompletedTour: { type: Boolean, default: false },

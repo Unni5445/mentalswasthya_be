@@ -23,6 +23,7 @@ import musicRoutes from "./src/routes/music.routes";
 import affirmationRoutes from "./src/routes/affirmation.routes";
 import meditationRoutes from "./src/routes/meditation.routes";
 import supportRoutes from "./src/routes/support.routes";
+import pricingRoutes from "./src/routes/pricing.routes";
 import reviewRoutes from "./src/routes/review.routes";
 import userRoutes from "./src/routes/user.routes";
 import subscriptionRoutes from "./src/routes/subscription.routes";
@@ -90,6 +91,7 @@ app.use("/api/music", musicRoutes);
 app.use("/api/affirmation", affirmationRoutes);
 app.use("/api/meditation", meditationRoutes);
 app.use("/api/support", supportRoutes);
+app.use("/api/pricing", pricingRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/subscription", subscriptionRoutes);
@@ -109,10 +111,10 @@ app.listen(PORT, () => {
   console.log(`server run successfully http://localhost:${PORT}`);
 
   // Schedule daily streak reminder cron job (default: 21:00 daily IST)
-  // Reminders are per-user (profile -> Streak reminder), so by default check every 15 minutes and send to
-  // users whose chosen time falls in the current slot. Setting STREAK_REMINDER_CRON keeps the old single run.
+  // Reminders are per-user (profile -> Streak reminder), so by default check every minute and send to
+  // users whose chosen time has just arrived. Setting STREAK_REMINDER_CRON keeps the old single run.
   const customCron = !!process.env.STREAK_REMINDER_CRON;
-  const streakCron = process.env.STREAK_REMINDER_CRON || "*/15 * * * *";
+  const streakCron = process.env.STREAK_REMINDER_CRON || "* * * * *";
   const cronTimezone = process.env.CRON_TIMEZONE || "Asia/Kolkata";
   cron.schedule(
     streakCron,

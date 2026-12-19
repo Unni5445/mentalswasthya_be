@@ -83,7 +83,9 @@ export const getStreak = async (userId: any) => {
   };
 };
 
-// matchTime: only users whose chosen reminder time falls in the current 15-minute slot (used by the cron).
+const REMINDER_GRACE_MINUTES = 10;
+
+// matchTime: only users whose chosen reminder time has just arrived (used by the cron).
 // Without it (manual trigger) every enabled user is considered.
 export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) => {
   const tz = process.env.CRON_TIMEZONE || 'Asia/Kolkata';
@@ -91,15 +93,14 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
   const DAY_CODES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
   const todayDayCode = DAY_CODES[nowInTz.getDay()];
 
-  const todayDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
-  const startOfDay = new Date(`${todayDateStr}T00:00:00.000+05:30`);
-
-  // Find active users with verified emails
+  // Current time of day in the configured timezone; start of "today" derived from it (not a fixed +05:30)
   const nowHM = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
   const [nowH, nowM] = nowHM.split(':').map(Number);
-  const slotStart = nowH * 60 + Math.floor(nowM / 15) * 15;
+  const nowMin = (nowH % 24) * 60 + nowM;
+  const startOfDay = new Date(new Date().setSeconds(0, 0) - nowMin * 60 * 1000);
 
-  const users = await User.find({ isActive: true, isEmailVerified: true, streakReminderEnabled: { $ne: false } }).select('name email weeklyOff streakReminderTime');
+  // Always read the user's current on/off + time from the database, so the latest change in their profile applies
+  const users = await User.find({ isActive: true, isEmailVerified: true, streakReminderEnabled: { $ne: false } }).select('name email weeklyOff streakReminderTime streakReminderUpdatedAt');
   let sentCount = 0;
   let skippedOffCount = 0;
 
@@ -108,7 +109,8 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
       if (opts.matchTime) {
         const [h, m] = (user.streakReminderTime || '21:00').split(':').map(Number);
         const userMin = h * 60 + m;
-        if (userMin < slotStart || userMin >= slotStart + 15) continue;
+        // Due from the chosen minute; a short grace period covers a missed tick (the per-day check below stops repeats)
+        if (nowMin < userMin || nowMin >= userMin + REMINDER_GRACE_MINUTES) continue;
       }
 
       const weeklyOff = user.weeklyOff?.length ? user.weeklyOff : ['SUN'];
@@ -132,7 +134,10 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
       const alreadyNotified = await Notification.findOne({
         user: user._id,
         type: 'streak_reminder',
-        createdAt: { $gte: startOfDay },
+        // A change to the reminder settings made after an earlier send today allows a fresh reminder at the new time
+        createdAt: {
+          $gte: user.streakReminderUpdatedAt && user.streakReminderUpdatedAt > startOfDay ? user.streakReminderUpdatedAt : startOfDay,
+        },
       });
 
       if (alreadyNotified) continue;

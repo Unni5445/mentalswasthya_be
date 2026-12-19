@@ -40,5 +40,6 @@ const router = Router();
  *         description: Message received and emails dispatched
  */
 router.post('/contact', SupportController.submitContact);
+router.post('/corporate-enquiry', SupportController.submitCorporateEnquiry);
 
 export default router;

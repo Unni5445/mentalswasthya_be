@@ -57,7 +57,10 @@ export const individualRegister = async ({ name, email, password, referralCode, 
   const hashedToken = crypto.createHash('sha256').update(verificationToken).digest('hex');
   const otp = Math.floor(100000 + Math.random() * 900000).toString();
   const expires = new Date(Date.now() + EMAIL_VERIFICATION_EXPIRY_MS); // 15 minutes max
-  const appliedGiftCode = (giftCode || referralCode || '').trim() || null;
+  const code = (giftCode || referralCode || '').toString().trim();
+  // A share-link code belongs to an existing user: remember who referred this sign-up
+  const referrer = code ? await User.findOne({ referralId: code.toUpperCase() }).select('_id') : null;
+  const appliedGiftCode = referrer ? null : code || null;
   const userName = (name && typeof name === 'string' && name.trim()) ? name.trim() : email.split('@')[0];
 
   const user = await User.create({
@@ -67,6 +70,7 @@ export const individualRegister = async ({ name, email, password, referralCode, 
     role: 'individual',
     org: null,
     giftCode: appliedGiftCode,
+    referredBy: referrer ? referrer._id : null,
     isEmailVerified: false,
     emailVerificationToken: hashedToken,
     emailVerificationOtp: otp,
@@ -85,7 +89,6 @@ export const individualRegister = async ({ name, email, password, referralCode, 
       <p style="color: #374151; font-size: 15px; line-height: 1.6;">Thank you for creating an account with Mental Swasthya. To complete your registration and activate your account, please enter the 6-digit verification code below or click the verification link:</p>
       
       <div style="margin: 28px 0; padding: 20px; background: #f4f8f3; border-radius: 12px; text-align: center; border: 1px solid #dbe8da;">
-        <span style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; color: #4a6b47; font-weight: 700; display: block; margin-bottom: 8px;">Your Verification Code</span>
         <span style="font-size: 32px; font-weight: 800; letter-spacing: 6px; color: #0a331c; font-family: monospace;">${otp}</span>
       </div>
 
@@ -662,7 +665,6 @@ export const resendVerification = async (email: string) => {
       <p style="color: #374151; font-size: 15px; line-height: 1.6;">Here is your new 6-digit verification code to activate your Mental Swasthya account:</p>
       
       <div style="margin: 28px 0; padding: 20px; background: #f4f8f3; border-radius: 12px; text-align: center; border: 1px solid #dbe8da;">
-        <span style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; color: #4a6b47; font-weight: 700; display: block; margin-bottom: 8px;">Your Verification Code</span>
         <span style="font-size: 32px; font-weight: 800; letter-spacing: 6px; color: #0a331c; font-family: monospace;">${otp}</span>
       </div>
 

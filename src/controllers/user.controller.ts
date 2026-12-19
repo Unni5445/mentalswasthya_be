@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Request, Response } from 'express';
 import asyncHandler from '../utils/asyncHandler';
 import ApiResponse from '../utils/ApiResponse';
@@ -6,6 +7,7 @@ import * as streakService from '../services/streak.service';
 
 const sanitizeUser = (user: any) => ({
   _id: user._id,
+  referralId: user.referralId || null,
   name: user.name,
   email: user.email,
   role: user.role,
@@ -28,12 +30,26 @@ const sanitizeUser = (user: any) => ({
 
 class UserController {
   static getProfile = asyncHandler(async (req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store'); // never serve a stale copy of the user's settings
     const userId = req.user._id;
     const user = await User.findById(userId).populate('org');
 
     if (!user) {
       res.status(404).json(new ApiResponse(404, null, 'User not found'));
       return;
+    }
+
+    if (!user.referralId) {
+      // Give every user a unique, hard-to-guess share code the first time they open their profile
+      for (let attempt = 0; attempt < 5 && !user.referralId; attempt++) {
+        try {
+          user.referralId = crypto.randomBytes(5).toString('hex').toUpperCase();
+          await user.save();
+        } catch (err: any) {
+          user.referralId = undefined;
+          if (err?.code !== 11000) throw err; // only retry on a duplicate code
+        }
+      }
     }
 
     const streak = await streakService.getStreak(userId);
@@ -94,7 +110,12 @@ class UserController {
     if (Array.isArray(weeklyOff)) {
       const validDays = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
       const filtered = weeklyOff.map((d: any) => String(d).toUpperCase().trim()).filter((d) => validDays.includes(d));
-      user.weeklyOff = filtered.length > 0 ? filtered : ['SUN'];
+      const unique = Array.from(new Set(filtered));
+      if (unique.length > 2) {
+        res.status(400).json(new ApiResponse(400, null, 'You can choose at most 2 rest days'));
+        return;
+      }
+      user.weeklyOff = unique.length > 0 ? unique : ['SUN'];
     } else if (typeof weeklyOff === 'string' && weeklyOff.trim()) {
       const validDays = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
       const upper = weeklyOff.toUpperCase().trim();
@@ -104,6 +125,7 @@ class UserController {
     }
 
     if (typeof streakReminderEnabled === 'boolean') {
+      if (streakReminderEnabled !== user.streakReminderEnabled) user.streakReminderUpdatedAt = new Date();
       user.streakReminderEnabled = streakReminderEnabled;
     }
 
@@ -112,6 +134,7 @@ class UserController {
         res.status(400).json(new ApiResponse(400, null, 'Reminder time must be in HH:mm (24-hour) format'));
         return;
       }
+      if (streakReminderTime !== user.streakReminderTime) user.streakReminderUpdatedAt = new Date();
       user.streakReminderTime = streakReminderTime;
     }
 

@@ -45,6 +45,27 @@ class AdminController {
     }
   );
 
+  // New sign-ups per day for the last N days (dashboard chart); days without sign-ups are returned as 0
+  static getSignupTrend = asyncHandler(
+    async (req: Request, res: Response, next: NextFunction) => {
+      const days = Math.min(Math.max(parseInt(String(req.query.days || '14'), 10) || 14, 1), 90);
+      const tz = process.env.CRON_TIMEZONE || 'Asia/Kolkata';
+      const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+      const rows = await User.aggregate([
+        { $match: { createdAt: { $gte: since } } },
+        { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: tz } }, count: { $sum: 1 } } },
+      ]);
+      const byDay = new Map(rows.map((r: any) => [r._id, r.count]));
+      const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz });
+      const trend = [];
+      for (let i = days - 1; i >= 0; i--) {
+        const key = fmt.format(new Date(Date.now() - i * 24 * 60 * 60 * 1000));
+        trend.push({ date: key, count: byDay.get(key) || 0 });
+      }
+      res.status(200).json(new ApiResponse(200, { trend }));
+    }
+  );
+
   // ─── Manual Overrides ─────────────────────────────────────────────────────
 
   static updateOrgSubscription = asyncHandler(

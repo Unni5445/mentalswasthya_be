@@ -8,7 +8,8 @@ import path from 'path';
 class MeditationController {
   static uploadMeditation = asyncHandler(
     async (req: Request, res: Response) => {
-      const { title, artist, category, language, isActive } = req.body;
+      const { title, artist, category, language, isActive, duration } = req.body;
+      const durationSec = Number(duration) > 0 ? Math.round(Number(duration)) : undefined; // seconds, read from the audio file by the admin panel
       const files = req.files as { [fieldname: string]: Express.Multer.File[] };
 
       if (!files || !files.audio) {
@@ -25,7 +26,8 @@ class MeditationController {
         language: language || 'english',
         isActive: isActive !== 'false' && isActive !== false,
         audioUrl,
-        thumbnailUrl
+        thumbnailUrl,
+        duration: durationSec
       });
 
       await AuditLog.create({

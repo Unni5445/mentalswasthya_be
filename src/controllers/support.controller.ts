@@ -4,6 +4,8 @@ import ApiResponse from '../utils/ApiResponse';
 import ErrorResponse from '../utils/errorResponse';
 import SupportMessage from '../models/support.model';
 import sendEmail from '../utils/sendEmail';
+import CorporateEnquiry from '../models/corporateenquiry.model';
+import { buildAcknowledgement, buildTeamNotification } from '../utils/corporateEnquiryEmail';
 
 class SupportController {
   static submitContact = asyncHandler(
@@ -127,6 +129,91 @@ class SupportController {
           'Thank you! Your message has been received. Our support team will get back to you shortly.'
         )
       );
+    }
+  );
+
+  // Public: corporate enquiry form on the landing page. Saved (visible in the admin panel), the team is
+  // notified and the sender gets an automatic acknowledgement.
+  static submitCorporateEnquiry = asyncHandler(
+    async (req: Request, res: Response, next: NextFunction) => {
+      const { name, company, phone, email, teamSize, country } = req.body || {};
+      const fields = { name, company, phone, email, teamSize, country } as Record<string, any>;
+      for (const [k, v] of Object.entries(fields)) {
+        if (typeof v !== 'string' && typeof v !== 'number') {
+          return next(new ErrorResponse(`Please provide ${k}`, 400));
+        }
+        fields[k] = String(v).trim();
+        if (!fields[k]) return next(new ErrorResponse(`Please provide ${k}`, 400));
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email)) {
+        return next(new ErrorResponse('Please provide a valid email address', 400));
+      }
+
+      const enquiry = await CorporateEnquiry.create(fields);
+      const supportEmail = process.env.SUPPORT_EMAIL || 'support@mentalswasthya.com';
+
+      const team = buildTeamNotification(enquiry);
+      sendEmail(supportEmail, team.subject, team.html, enquiry.email).catch((err) =>
+        console.error('[Corporate Enquiry] Error notifying team:', err)
+      );
+      const ack = buildAcknowledgement(enquiry, supportEmail);
+      sendEmail(enquiry.email, ack.subject, ack.html, supportEmail).catch((err) =>
+        console.error('[Corporate Enquiry] Error sending acknowledgement:', err)
+      );
+
+      res.status(201).json(
+        new ApiResponse(201, { enquiryId: enquiry._id }, 'Thank you! Your enquiry has been received.')
+      );
+    }
+  );
+
+  // Admin: list / update / delete (mounted under the super_admin router)
+  static listCorporateEnquiries = asyncHandler(async (_req: Request, res: Response) => {
+    const enquiries = await CorporateEnquiry.find().sort({ createdAt: -1 });
+    res.status(200).json(new ApiResponse(200, { enquiries }));
+  });
+
+  static updateCorporateEnquiry = asyncHandler(
+    async (req: Request, res: Response, next: NextFunction) => {
+      const update: any = {};
+      if (['new', 'contacted', 'closed'].includes(req.body.status)) update.status = req.body.status;
+      if (typeof req.body.notes === 'string') update.notes = req.body.notes.slice(0, 2000);
+      const enquiry = await CorporateEnquiry.findByIdAndUpdate(req.params.id, update, { new: true });
+      if (!enquiry) return next(new ErrorResponse('Enquiry not found', 404));
+      res.status(200).json(new ApiResponse(200, { enquiry }));
+    }
+  );
+
+  static deleteCorporateEnquiry = asyncHandler(
+    async (req: Request, res: Response, next: NextFunction) => {
+      const enquiry = await CorporateEnquiry.findByIdAndDelete(req.params.id);
+      if (!enquiry) return next(new ErrorResponse('Enquiry not found', 404));
+      res.status(200).json(new ApiResponse(200, null, 'Enquiry deleted'));
+    }
+  );
+
+  // Admin: contact-form inbox
+  static listSupportMessages = asyncHandler(async (_req: Request, res: Response) => {
+    const messages = await SupportMessage.find().sort({ createdAt: -1 }).limit(500);
+    res.status(200).json(new ApiResponse(200, { messages }));
+  });
+
+  static updateSupportMessage = asyncHandler(
+    async (req: Request, res: Response, next: NextFunction) => {
+      if (!['pending', 'in_review', 'resolved'].includes(req.body.status)) {
+        return next(new ErrorResponse('Invalid status', 400));
+      }
+      const message = await SupportMessage.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true });
+      if (!message) return next(new ErrorResponse('Message not found', 404));
+      res.status(200).json(new ApiResponse(200, { message }));
+    }
+  );
+
+  static deleteSupportMessage = asyncHandler(
+    async (req: Request, res: Response, next: NextFunction) => {
+      const message = await SupportMessage.findByIdAndDelete(req.params.id);
+      if (!message) return next(new ErrorResponse('Message not found', 404));
+      res.status(200).json(new ApiResponse(200, null, 'Message deleted'));
     }
   );
 }
