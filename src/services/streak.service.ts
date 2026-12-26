@@ -87,6 +87,32 @@ const REMINDER_GRACE_MINUTES = 10;
 // If the server was asleep or restarting at the chosen time, the reminder still goes out up to this much later
 const REMINDER_CATCH_UP_MINUTES = 180;
 
+// Reminder text for the time of day it is sent (hour in the configured timezone)
+const getReminderWording = (hour: number) => {
+  if (hour >= 4 && hour < 12) {
+    return {
+      part: 'morning',
+      benefit: 'help you start the day calm, clear and focused',
+      pause: 'Take a slow, deep breath before the rush of the day begins.',
+      invite: "Whenever you're ready this morning",
+    };
+  }
+  if (hour >= 12 && hour < 17) {
+    return {
+      part: 'afternoon',
+      benefit: 'help you return to your day calm and refreshed',
+      pause: 'Take a slow, deep breath and step away from the rush of the day.',
+      invite: "Whenever you're ready this afternoon",
+    };
+  }
+  return {
+    part: 'evening',
+    benefit: 'prepare you for deep, restorative sleep',
+    pause: 'Take a slow, deep breath and step away from the rush of the day.',
+    invite: "Whenever you're ready tonight",
+  };
+};
+
 // matchTime: only users whose chosen reminder time has just arrived (used by the cron).
 // Without it (manual trigger) every enabled user is considered.
 export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) => {
@@ -103,6 +129,8 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
 
   // Always read the user's current on/off + time from the database, so the latest change in their profile applies
   const users = await User.find({ isActive: true, isEmailVerified: true, streakReminderEnabled: { $ne: false } }).select('name email weeklyOff streakReminderTime streakReminderUpdatedAt');
+  const wording = getReminderWording(nowH % 24);
+  const partTitle = wording.part.charAt(0).toUpperCase() + wording.part.slice(1);
   let sentCount = 0;
   let skippedOffCount = 0;
   let failedCount = 0;
@@ -156,19 +184,19 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
       const frontendUrl = process.env.FRONTEND_URL || 'https://mentalswasthya.com';
       const appUrl = `${frontendUrl}/app/meditation`;
 
-      const subject = `Time for your evening breathing session 🌿 • Keep your ${displayStreak}-day streak alive!`;
+      const subject = `Time for your ${wording.part} breathing session 🌿 • Keep your ${displayStreak}-day streak alive!`;
 
       const html = `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 32px; background: #ffffff; border-radius: 16px; border: 1px solid #e5e7eb;">
           <div style="text-align: center; margin-bottom: 24px;">
             <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.16em; color: #7d9667; font-weight: 800; display: block; margin-bottom: 6px;">Mental Swasthya</span>
-            <h2 style="color: #0a331c; font-size: 24px; margin: 0;">Your Evening Breathing Pause 🌿</h2>
+            <h2 style="color: #0a331c; font-size: 24px; margin: 0;">Your ${partTitle} Breathing Pause 🌿</h2>
           </div>
 
           <p style="color: #374151; font-size: 15px; line-height: 1.6;">Hi ${user.name || 'there'},</p>
-          <p style="color: #374151; font-size: 15px; line-height: 1.6;">Take a slow, deep breath and step away from the rush of the day.</p>
-          <p style="color: #374151; font-size: 15px; line-height: 1.6;">Even 2 to 3 minutes of paced breathing can reset your nervous system, release built-up tension, and prepare you for deep, restorative sleep.</p>
-          <p style="color: #374151; font-size: 15px; line-height: 1.6;">Whenever you're ready tonight, take a gentle pause to center yourself and keep your mindfulness practice going.</p>
+          <p style="color: #374151; font-size: 15px; line-height: 1.6;">${wording.pause}</p>
+          <p style="color: #374151; font-size: 15px; line-height: 1.6;">Even 2 to 3 minutes of paced breathing can reset your nervous system, release built-up tension, and ${wording.benefit}.</p>
+          <p style="color: #374151; font-size: 15px; line-height: 1.6;">${wording.invite}, take a gentle pause to center yourself and keep your mindfulness practice going.</p>
 
           <div style="margin: 28px 0; padding: 22px; background: #f5faf2; border-radius: 16px; text-align: center; border: 1px solid #dbe6d6;">
             <div style="font-size: 13px; color: #526649; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; line-height: 1.4;">Keep your</div>
@@ -205,7 +233,7 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
         type: 'streak_reminder',
         channel: 'email',
         title: subject,
-        body: `Evening breathing session reminder sent: ${displayStreak}-day streak alive.`,
+        body: `${partTitle} breathing session reminder sent: ${displayStreak}-day streak alive.`,
         isRead: false,
         emailStatus: sent ? 'sent' : 'failed',
         emailSentAt: sent ? new Date() : null,
