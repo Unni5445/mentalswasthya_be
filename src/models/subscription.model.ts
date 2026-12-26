@@ -19,6 +19,8 @@ export interface ISubscription extends Document, ISoftDelete {
   seatsUsed: number;
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
+  referralMonths: number;
+  paidUntil?: Date | null;
   trialEnd: Date | null;
   canceledAt: Date | null;
   isValid: boolean;
@@ -52,6 +54,11 @@ const subscriptionSchema = new Schema<ISubscription>(
 
     currentPeriodStart: { type: Date, default: Date.now },
     currentPeriodEnd: { type: Date, required: true },
+
+    // Free months already added for referred friends (over the account's lifetime)
+    referralMonths: { type: Number, default: 0, min: 0 },
+    // Where the plan's own period ends and free months begin; null when there is no free time in this period
+    paidUntil: { type: Date, default: null },
 
     trialEnd: { type: Date, default: null },
     canceledAt: { type: Date, default: null },

@@ -4,10 +4,45 @@ import { Subscription, User } from '../models';
 export const MAX_REFERRAL_REWARDS = 3;
 
 // Friends who signed up with this user's link and verified their email
-export const getReferralSummary = async (userId: any) => ({
-  joined: await User.countDocuments({ referredBy: userId, isEmailVerified: true }),
-  maxRewards: MAX_REFERRAL_REWARDS,
-});
+const countReferrals = (userId: any) => User.countDocuments({ referredBy: userId, isEmailVerified: true });
+
+// Same day of a later month, or that month's last day when it is shorter (31 Jan + 1 month = 28 Feb)
+const addMonths = (date: Date, months: number) => {
+  const result = new Date(date);
+  const day = result.getDate();
+  result.setMonth(result.getMonth() + months);
+  if (result.getDate() !== day) result.setDate(0);
+  return result;
+};
+
+// Adds any free months earned by referrals that the plan doesn't have yet.
+// On the free plan they are kept for later: they are added once the user moves to a paid plan.
+const applyReferralMonths = async (sub: any, joined: number) => {
+  const applied = sub.referralMonths || 0;
+  const earned = Math.min(joined, MAX_REFERRAL_REWARDS);
+  if (earned <= applied || sub.tier === 'free') return sub;
+
+  const now = new Date();
+  const isRunning = sub.currentPeriodEnd > now;
+  const start = isRunning ? sub.currentPeriodEnd : now; // an expired plan gets its free months from today
+  const updated = await Subscription.findOneAndUpdate(
+    // Only if nothing changed since it was read, so two requests at once can't add the months twice
+    {
+      _id: sub._id,
+      referralMonths: applied === 0 ? { $in: [0, null] } : applied,
+      currentPeriodEnd: sub.currentPeriodEnd,
+    },
+    {
+      $set: {
+        referralMonths: earned,
+        currentPeriodEnd: addMonths(start, earned - applied),
+        paidUntil: (isRunning && sub.paidUntil) || start,
+      },
+    },
+    { new: true }
+  );
+  return updated || (await Subscription.findById(sub._id)) || sub;
+};
 
 export const formatSubscriptionWithAlerts = (sub: any) => {
   if (!sub) return null;
@@ -49,8 +84,8 @@ export const formatSubscriptionWithAlerts = (sub: any) => {
   };
 };
 
-export const getMySubscription = async (userId: any) => {
-  let sub = await Subscription.findOne({ user: userId });
+export const getSubscriptionWithReferral = async (userId: any) => {
+  let sub: any = await Subscription.findOne({ user: userId });
 
   if (!sub) {
     const currentPeriodStart = new Date();
@@ -70,8 +105,16 @@ export const getMySubscription = async (userId: any) => {
     });
   }
 
-  return formatSubscriptionWithAlerts(sub);
+  const joined = await countReferrals(userId);
+  sub = await applyReferralMonths(sub, joined);
+
+  return {
+    subscription: formatSubscriptionWithAlerts(sub),
+    referral: { joined, maxRewards: MAX_REFERRAL_REWARDS, monthsAdded: sub.referralMonths || 0 },
+  };
 };
+
+export const getMySubscription = async (userId: any) => (await getSubscriptionWithReferral(userId)).subscription;
 
 export const updateSubscription = async (
   userId: any,
@@ -111,6 +154,11 @@ export const updateSubscription = async (
       currentPeriodEnd,
     });
   } else {
+    // Free months not used yet move to the end of the new period instead of being lost
+    const unusedFreeMs = sub.paidUntil
+      ? Math.max(0, sub.currentPeriodEnd.getTime() - Math.max(now.getTime(), sub.paidUntil.getTime()))
+      : 0;
+
     sub.tier = tier as any;
     sub.planName = planName;
     sub.billingCycle = billingCycle as any;
@@ -120,9 +168,12 @@ export const updateSubscription = async (
     sub.autoDebit = tier !== 'free';
     sub.autoDebitStoppedAt = null;
     sub.currentPeriodStart = now;
-    sub.currentPeriodEnd = currentPeriodEnd;
+    sub.currentPeriodEnd = new Date(currentPeriodEnd.getTime() + unusedFreeMs);
+    sub.paidUntil = unusedFreeMs > 0 ? currentPeriodEnd : null;
     await sub.save();
   }
+
+  sub = await applyReferralMonths(sub, await countReferrals(userId));
 
   return formatSubscriptionWithAlerts(sub);
 };
