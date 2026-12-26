@@ -1,39 +1,20 @@
 import { Streak, User, BreathingSession, Notification } from '../models';
 import sendEmail from '../utils/sendEmail';
-import { getToday, isExcusedDay, isVacationDay, Vacation } from '../utils/vacation';
+import { getToday, isVacationDay, Vacation } from '../utils/vacation';
+import { checkMissedDays, getFreezeInfo } from '../utils/streakDays';
 
-export const getEffectiveCurrentStreak = (streak: any, weeklyOff: string[] = ['SUN'], vacations: Vacation[] = []): number => {
-  if (!streak || !streak.lastSessionDate || streak.currentStreak <= 0) {
-    return 0;
-  }
+// The streak as it stands today, with the freezes that missed days since the last session have used up.
+// Nothing is saved here: the next session does that.
+const getStreakToday = (streak: any, weeklyOff: string[] = ['SUN'], vacations: Vacation[] = []) => {
+  const saved: string[] = streak?.freezesUsed || [];
+  if (!streak?.lastSessionDate || streak.currentStreak <= 0) return { currentStreak: 0, freezesUsed: saved };
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const last = new Date(streak.lastSessionDate);
-  last.setHours(0, 0, 0, 0);
-
-  const DAY_MS = 86400000;
-
-  const diffDays = Math.round((today.getTime() - last.getTime()) / DAY_MS);
-
-  if (diffDays <= 0) {
-    return streak.currentStreak;
-  }
-
-  if (diffDays === 1) {
-    return streak.currentStreak;
-  }
-
-  for (let i = 1; i < diffDays; i++) {
-    const intermediateDate = new Date(last.getTime() + i * DAY_MS);
-    if (!isExcusedDay(intermediateDate, weeklyOff, vacations)) {
-      return 0;
-    }
-  }
-
-  return streak.currentStreak;
+  const { broken, freezesUsed } = checkMissedDays(streak.lastSessionDate, getToday(), weeklyOff, vacations, saved);
+  return { currentStreak: broken ? 0 : streak.currentStreak, freezesUsed };
 };
+
+export const getEffectiveCurrentStreak = (streak: any, weeklyOff: string[] = ['SUN'], vacations: Vacation[] = []): number =>
+  getStreakToday(streak, weeklyOff, vacations).currentStreak;
 
 export const recordSession = async (userId: any, sessionDate?: Date | null) => {
   const date = sessionDate || new Date();
@@ -74,11 +55,12 @@ export const getStreak = async (userId: any) => {
   const user = await User.findById(userId).select('weeklyOff vacations');
   const weeklyOff = user?.weeklyOff?.length ? user.weeklyOff : ['SUN'];
 
-  const effectiveStreak = getEffectiveCurrentStreak(streak, weeklyOff, user?.vacations);
+  const { currentStreak: effectiveStreak, freezesUsed } = getStreakToday(streak, weeklyOff, user?.vacations);
 
   return {
     ...streak.toObject(),
     currentStreak: effectiveStreak,
+    ...getFreezeInfo(freezesUsed, getToday()),
   };
 };
 
@@ -181,7 +163,7 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
       if (alreadyNotified) continue;
 
       const streak = await Streak.findOne({ user: user._id });
-      const currentStreak = streak?.currentStreak || 0;
+      const currentStreak = getEffectiveCurrentStreak(streak, weeklyOff, user.vacations);
       const displayStreak = currentStreak > 0 ? currentStreak : 1;
 
       const frontendUrl = process.env.FRONTEND_URL || 'https://mentalswasthya.com';

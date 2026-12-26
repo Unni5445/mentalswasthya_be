@@ -6,28 +6,26 @@ export type Vacation = { from: string; to: string };
 
 const DAY_MS = 86400000;
 const toMs = (day: string) => Date.parse(`${day}T00:00:00Z`);
-const shiftDay = (day: string, by: number) => new Date(toMs(day) + by * DAY_MS).toISOString().slice(0, 10);
-const countDays = (from: string, to: string) => (to < from ? 0 : Math.round((toMs(to) - toMs(from)) / DAY_MS) + 1);
+export const shiftDay = (day: string, by: number) => new Date(toMs(day) + by * DAY_MS).toISOString().slice(0, 10);
+export const countDays = (from: string, to: string) => (to < from ? 0 : Math.round((toMs(to) - toMs(from)) / DAY_MS) + 1);
 
 const isRealDay = (day: unknown): day is string =>
   typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(toMs(day)) && shiftDay(day, 0) === day;
 
-// Today in the app's timezone, the same one the reminders use
-export const getToday = () =>
+// Calendar day in the app's timezone, the same one the reminders use, whatever timezone the server runs in
+export const toDay = (date: Date) =>
   new Intl.DateTimeFormat('en-CA', {
     timeZone: process.env.CRON_TIMEZONE || 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(new Date());
+  }).format(new Date(date));
+export const getToday = () => toDay(new Date());
 
 export const isVacationDay = (day: string, vacations: Vacation[] = []) =>
   vacations.some((v) => day >= v.from && day <= v.to);
 
-// Is this day excused, so that missing it does not break a streak? `date` is a local midnight, as in the streak code.
+// Is this day excused, so that missing it does not break a streak?
 const DAY_CODES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-export const isExcusedDay = (date: Date, weeklyOff: string[], vacations: Vacation[] = []) => {
-  if (weeklyOff.includes(DAY_CODES[date.getDay()])) return true;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return isVacationDay(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`, vacations);
-};
+export const isExcusedDay = (day: string, weeklyOff: string[], vacations: Vacation[] = []) =>
+  weeklyOff.includes(DAY_CODES[new Date(toMs(day)).getUTCDay()]) || isVacationDay(day, vacations);
 
 const daysInYear = (v: Vacation, year: number) =>
   countDays(v.from > `${year}-01-01` ? v.from : `${year}-01-01`, v.to < `${year}-12-31` ? v.to : `${year}-12-31`);

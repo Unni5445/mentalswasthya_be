@@ -1,5 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
-import { isExcusedDay, Vacation } from '../utils/vacation';
+import { toDay, Vacation } from '../utils/vacation';
+import { checkMissedDays, daysBetween, keepActiveFreezes } from '../utils/streakDays';
 
 export interface IStreak extends Document {
   user: mongoose.Types.ObjectId;
@@ -7,6 +8,7 @@ export interface IStreak extends Document {
   longestStreak: number;
   totalSessionsCompleted: number;
   lastSessionDate: Date | null;
+  freezesUsed: string[];
   milestones: Array<{
     streak: number;
     achievedAt: Date;
@@ -24,6 +26,9 @@ const streakSchema = new Schema<IStreak>(
 
     lastSessionDate: { type: Date, default: null },
 
+    // Missed days ("YYYY-MM-DD") a streak freeze was used for in the last couple of weeks
+    freezesUsed: { type: [String], default: [] },
+
     milestones: [
       {
         streak: { type: Number },
@@ -36,44 +41,18 @@ const streakSchema = new Schema<IStreak>(
 
 // Call after every completed BreathingSession
 streakSchema.methods.recordSession = function (sessionDate: Date, weeklyOff: string[] = ['SUN'], vacations: Vacation[] = []) {
-  const today = new Date(sessionDate);
-  today.setHours(0, 0, 0, 0);
+  const today = toDay(sessionDate);
 
-  const last = this.lastSessionDate ? new Date(this.lastSessionDate) : null;
-  if (last) {
-    last.setHours(0, 0, 0, 0);
-  }
-
-  const DAY_MS = 86400000;
-
-  if (!last) {
+  if (!this.lastSessionDate) {
     this.currentStreak = 1; // first session
   } else {
-    const diffDays = Math.round((today.getTime() - last.getTime()) / DAY_MS);
+    const diffDays = daysBetween(toDay(this.lastSessionDate), today);
 
-    if (diffDays === 0) {
-      // Same day, no streak count change
-    } else if (diffDays === 1) {
-      // Direct consecutive day
-      this.currentStreak += 1;
-    } else if (diffDays > 1) {
-      // Check if all skipped days in between were excused (weekly off or vacation)
-      let allIntermediateWereOff = true;
-      for (let i = 1; i < diffDays; i++) {
-        const intermediateDate = new Date(last.getTime() + i * DAY_MS);
-        if (!isExcusedDay(intermediateDate, weeklyOff, vacations)) {
-          allIntermediateWereOff = false;
-          break;
-        }
-      }
-
-      if (allIntermediateWereOff) {
-        // Continued across weekly off or vacation
-        this.currentStreak += 1;
-      } else {
-        // Missed an active day, reset
-        this.currentStreak = 1;
-      }
+    // Same day: the streak doesn't change
+    if (diffDays > 0) {
+      const { broken, freezesUsed } = checkMissedDays(this.lastSessionDate, today, weeklyOff, vacations, this.freezesUsed);
+      this.currentStreak = broken ? 1 : this.currentStreak + 1;
+      this.freezesUsed = keepActiveFreezes(freezesUsed, today);
     }
   }
 
