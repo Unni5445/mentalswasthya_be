@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import SupportController from '../controllers/support.controller';
+import upload from '../middlewares/upload';
 
 const router = Router();
 
@@ -39,7 +40,7 @@ const router = Router();
  *       201:
  *         description: Message received and emails dispatched
  */
-router.post('/contact', SupportController.submitContact);
+router.post('/contact', upload.single('attachment'), SupportController.submitContact);
 router.post('/corporate-enquiry', SupportController.submitCorporateEnquiry);
 
 export default router;

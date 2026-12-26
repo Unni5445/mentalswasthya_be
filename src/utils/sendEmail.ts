@@ -3,7 +3,13 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-const sendEmail = async (to: string, subject: string, html: string, replyTo?: string) => {
+const sendEmail = async (
+  to: string,
+  subject: string,
+  html: string,
+  replyTo?: string,
+  attachments?: nodemailer.SendMailOptions['attachments']
+) => {
   try {
     if (!process.env.SMTP_PASS) {
       throw new Error('SMTP_PASS is not set, so no email can be sent');
@@ -31,6 +37,7 @@ const sendEmail = async (to: string, subject: string, html: string, replyTo?: st
       subject,
       html,
       ...(replyTo ? { replyTo } : {}),
+      ...(attachments && attachments.length > 0 ? { attachments } : {}),
     };
 
     const info = await transporter.sendMail(mailOptions);

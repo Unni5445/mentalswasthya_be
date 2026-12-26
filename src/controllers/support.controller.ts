@@ -76,11 +76,22 @@ class SupportController {
       `;
 
       // Dispatch to support inbox (replyTo set to the user's email)
+      const attachments = req.file
+        ? [
+            {
+              filename: req.file.originalname || 'attachment.png',
+              content: req.file.buffer,
+              contentType: req.file.mimetype,
+            },
+          ]
+        : undefined;
+
       sendEmail(
         supportEmail,
         `[Inquiry: ${sanitizedSubject}] from ${name}`,
         adminHtml,
-        email
+        email,
+        attachments
       ).catch((err) => console.error('[Support Email] Error sending to support:', err));
 
       // 3. Dispatch automated confirmation receipt to user
