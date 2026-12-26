@@ -1,4 +1,13 @@
-import { Subscription } from '../models';
+import { Subscription, User } from '../models';
+
+// One free month per friend who joins with the user's invite link, for up to this many friends
+export const MAX_REFERRAL_REWARDS = 3;
+
+// Friends who signed up with this user's link and verified their email
+export const getReferralSummary = async (userId: any) => ({
+  joined: await User.countDocuments({ referredBy: userId, isEmailVerified: true }),
+  maxRewards: MAX_REFERRAL_REWARDS,
+});
 
 export const formatSubscriptionWithAlerts = (sub: any) => {
   if (!sub) return null;

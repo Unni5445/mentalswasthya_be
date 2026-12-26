@@ -63,7 +63,7 @@ const userSchema = new Schema<IUser>(
     giftCode: { type: String, trim: true, default: null },
     // Unique share code put in the invite link (?ref=...) so a friend's sign-up is credited to this user
     referralId: { type: String, trim: true, unique: true, sparse: true, default: undefined },
-    referredBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    referredBy: { type: Schema.Types.ObjectId, ref: 'User', default: null, index: true },
     mobile: { type: String, trim: true, default: null },
     designation: { type: String, trim: true, default: null },
     photoUrl: { type: String, trim: true, default: null },

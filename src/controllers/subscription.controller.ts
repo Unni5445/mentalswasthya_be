@@ -6,8 +6,11 @@ import ApiResponse from '../utils/ApiResponse';
 class SubscriptionController {
   static getMySubscription = asyncHandler(
     async (req: Request, res: Response, next: NextFunction) => {
-      const subscription = await subscriptionService.getMySubscription(req.user._id);
-      res.status(200).json(new ApiResponse(200, { subscription }, 'Subscription loaded'));
+      const [subscription, referral] = await Promise.all([
+        subscriptionService.getMySubscription(req.user._id),
+        subscriptionService.getReferralSummary(req.user._id),
+      ]);
+      res.status(200).json(new ApiResponse(200, { subscription, referral }, 'Subscription loaded'));
     }
   );
 
