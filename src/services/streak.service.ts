@@ -1,22 +1,45 @@
 import { Streak, User, BreathingSession, Notification } from '../models';
 import sendEmail from '../utils/sendEmail';
-import { getToday, isVacationDay, Vacation } from '../utils/vacation';
-import { checkMissedDays, getFreezeInfo } from '../utils/streakDays';
+import { getToday, isVacationDay, shiftDay, Vacation } from '../utils/vacation';
+import { checkMissedDays, daysToNextFreeze, heldFreezes } from '../utils/streakDays';
+import { SESSION_MILESTONES, STREAK_FREEZES, STREAK_MILESTONES } from '../config/streak';
+import {
+  buildProgressEmail, freezeEarnedNote, freezeUsedNote, ProgressNote, sessionMilestoneNote, streakMilestoneNote,
+} from '../utils/progressEmails';
 
 // The streak as it stands today, with the freezes that missed days since the last session have used up.
 // Nothing is saved here: the next session does that.
-const getStreakToday = (streak: any, weeklyOff: string[] = ['SUN'], vacations: Vacation[] = []) => {
-  const saved: string[] = streak?.freezesUsed || [];
-  if (!streak?.lastSessionDate || streak.currentStreak <= 0) return { currentStreak: 0, freezesUsed: saved };
+export const getStreakToday = (streak: any, weeklyOff: string[] = ['SUN'], vacations: Vacation[] = []) => {
+  const held = heldFreezes(streak, weeklyOff);
+  if (!streak?.lastSessionDate || streak.currentStreak <= 0) return { currentStreak: 0, freezes: held, frozen: [] as string[] };
 
-  const { broken, freezesUsed } = checkMissedDays(streak.lastSessionDate, getToday(), weeklyOff, vacations, saved);
-  return { currentStreak: broken ? 0 : streak.currentStreak, freezesUsed };
+  const { broken, frozen } = checkMissedDays(streak.lastSessionDate, getToday(), weeklyOff, vacations, held);
+  return { currentStreak: broken ? 0 : streak.currentStreak, freezes: held - frozen.length, frozen };
 };
 
-export const getEffectiveCurrentStreak = (streak: any, weeklyOff: string[] = ['SUN'], vacations: Vacation[] = []): number =>
-  getStreakToday(streak, weeklyOff, vacations).currentStreak;
+// Shows the news in the app's bell and emails it. People who turned streak reminders off only get the bell.
+const notifyProgress = async (user: any, notes: ProgressNote[], button: { label: string; path: string }) => {
+  if (!user || !notes.length) return;
+  try {
+    const wantsEmail = !!user.email && user.isActive !== false && user.streakReminderEnabled !== false;
+    const email = buildProgressEmail(user.name, notes, button);
+    const sent = wantsEmail ? await sendEmail(user.email, email.subject, email.html) : null;
+    await Notification.insertMany(
+      notes.map((n) => ({
+        user: user._id,
+        ...n,
+        channel: wantsEmail ? 'both' : 'in_app',
+        emailStatus: !wantsEmail ? 'skipped' : sent ? 'sent' : 'failed',
+        emailSentAt: sent ? new Date() : null,
+      }))
+    );
+  } catch (err) {
+    console.error('[Progress Email Error]', err); // never worth failing the session for
+  }
+};
 
-export const recordSession = async (userId: any, sessionDate?: Date | null) => {
+// newSession: false when the same session is reported a second time, so its milestone isn't celebrated twice
+export const recordSession = async (userId: any, sessionDate?: Date | null, newSession = true) => {
   const date = sessionDate || new Date();
   let streak = await Streak.findOne({ user: userId });
 
@@ -24,25 +47,32 @@ export const recordSession = async (userId: any, sessionDate?: Date | null) => {
     streak = new Streak({ user: userId });
   }
 
-  const user = await User.findById(userId).select('weeklyOff vacations');
+  const user = await User.findById(userId).select('name email isActive streakReminderEnabled weeklyOff vacations');
   const weeklyOff = user?.weeklyOff?.length ? user.weeklyOff : ['SUN'];
+  const notes: ProgressNote[] = [];
 
   // Use the method defined in the model with user's rest day and vacation settings
-  streak.recordSession(date, weeklyOff, user?.vacations);
-  
-  // Check for milestones (e.g., 7 days, 30 days)
-  const milestoneValues = [7, 30, 90, 365];
-  if (milestoneValues.includes(streak.currentStreak)) {
+  const { freezeEarned } = streak.recordSession(date, weeklyOff, user?.vacations);
+
+  if (STREAK_MILESTONES.includes(streak.currentStreak)) {
     const alreadyAchieved = streak.milestones.some(m => m.streak === streak!.currentStreak);
     if (!alreadyAchieved) {
       streak.milestones.push({
         streak: streak.currentStreak,
         achievedAt: date
       });
+      notes.push(streakMilestoneNote(streak.currentStreak));
     }
   }
 
   await streak.save();
+
+  if (newSession) {
+    const sessions = await BreathingSession.countDocuments({ user: userId, isCompleted: true });
+    if (SESSION_MILESTONES[sessions]) notes.push(sessionMilestoneNote(sessions, SESSION_MILESTONES[sessions]));
+  }
+  if (freezeEarned) notes.push(freezeEarnedNote(streak.currentStreak, streak.freezes || 0));
+  notifyProgress(user, notes, { label: 'See your achievements', path: '/app/achievements' }); // in the background: email can be slow
   return streak;
 };
 
@@ -55,13 +85,51 @@ export const getStreak = async (userId: any) => {
   const user = await User.findById(userId).select('weeklyOff vacations');
   const weeklyOff = user?.weeklyOff?.length ? user.weeklyOff : ['SUN'];
 
-  const { currentStreak: effectiveStreak, freezesUsed } = getStreakToday(streak, weeklyOff, user?.vacations);
+  const { currentStreak: effectiveStreak, freezes } = getStreakToday(streak, weeklyOff, user?.vacations);
 
   return {
     ...streak.toObject(),
     currentStreak: effectiveStreak,
-    ...getFreezeInfo(freezesUsed, getToday()),
+    freezesAvailable: freezes,
+    freezeLimit: STREAK_FREEZES,
+    daysToNextFreeze: daysToNextFreeze(streak, effectiveStreak, freezes, getToday(), weeklyOff),
   };
+};
+
+// Tells people a freeze was used for a day they missed. Each streak is looked at once a day, from 9 in the morning,
+// so nobody is woken by it and it still goes out if the server was asleep earlier.
+export const sendFreezeUsedEmails = async () => {
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone: process.env.CRON_TIMEZONE || 'Asia/Kolkata', hour: '2-digit', hour12: false }).format(new Date())
+  );
+  if (hour < 9 || hour >= 21) return { count: 0 };
+
+  const today = getToday();
+  const yesterday = shiftDay(today, -1);
+  let count = 0;
+  for (const { _id } of await Streak.find({ currentStreak: { $gt: 0 }, freezeCheckedOn: { $ne: today } }).select('_id')) {
+    try {
+      // Claimed first, and the old value read back, so two runs at once can't both send
+      const streak = await Streak.findOneAndUpdate({ _id, freezeCheckedOn: { $ne: today } }, { freezeCheckedOn: today }, { new: false });
+      if (!streak) continue;
+      const user = await User.findOne({ _id: streak.user, isActive: true, isEmailVerified: true }).select(
+        'name email isActive streakReminderEnabled weeklyOff vacations'
+      );
+      if (!user) continue;
+
+      const weeklyOff = user.weeklyOff?.length ? user.weeklyOff : ['SUN'];
+      const { currentStreak, freezes, frozen } = getStreakToday(streak, weeklyOff, user.vacations);
+      // Days since the last look; the first time only yesterday, so nothing old is announced
+      const since = streak.freezeCheckedOn || yesterday;
+      const news = [...streak.freezesUsed, ...frozen].filter((d) => d >= since && d <= yesterday);
+      if (!currentStreak || !news.length) continue;
+      await notifyProgress(user, [freezeUsedNote(news, currentStreak, freezes)], { label: 'Continue your streak', path: '/app/meditation' });
+      count++;
+    } catch (err) {
+      console.error(`[Streak Freeze Email Error] Streak: ${_id}:`, err);
+    }
+  }
+  return { count };
 };
 
 const REMINDER_GRACE_MINUTES = 10;
@@ -163,13 +231,20 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
       if (alreadyNotified) continue;
 
       const streak = await Streak.findOne({ user: user._id });
-      const currentStreak = getEffectiveCurrentStreak(streak, weeklyOff, user.vacations);
-      const displayStreak = currentStreak > 0 ? currentStreak : 1;
+      const { currentStreak, freezes } = getStreakToday(streak, weeklyOff, user.vacations);
+      const streakBox = currentStreak
+        ? { over: 'Keep your', big: `${currentStreak}-Day`, under: 'streak alive! 🔥' }
+        : { over: 'Start your', big: 'Day 1', under: 'of a new streak today! 🔥' };
+      const freezeLine = !currentStreak
+        ? ''
+        : freezes
+          ? `You have ${freezes} streak freeze${freezes === 1 ? '' : 's'}. If you miss a day, one is used automatically and your streak continues.`
+          : 'You have no streak freezes right now, so a session today keeps your streak going.';
 
       const frontendUrl = process.env.FRONTEND_URL || 'https://mentalswasthya.com';
       const appUrl = `${frontendUrl}/app/meditation`;
 
-      const subject = `Time for your ${wording.part} breathing session 🌿 • Keep your ${displayStreak}-day streak alive!`;
+      const subject = `Time for your ${wording.part} breathing session 🌿 • ${currentStreak ? `Keep your ${currentStreak}-day streak alive!` : 'Start a new streak today!'}`;
 
       const html = `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 32px; background: #ffffff; border-radius: 16px; border: 1px solid #e5e7eb;">
@@ -184,11 +259,13 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
           <p style="color: #374151; font-size: 15px; line-height: 1.6;">${wording.invite}, take a gentle pause to center yourself and keep your mindfulness practice going.</p>
 
           <div style="margin: 28px 0; padding: 22px; background: #f5faf2; border-radius: 16px; text-align: center; border: 1px solid #dbe6d6;">
-            <div style="font-size: 13px; color: #526649; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; line-height: 1.4;">Keep your</div>
-            <div style="font-size: 36px; font-weight: 900; color: #0a331c; margin: 4px 0; letter-spacing: -0.5px; line-height: 1.2;">${displayStreak}-Day</div>
+            <div style="font-size: 13px; color: #526649; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; line-height: 1.4;">${streakBox.over}</div>
+            <div style="font-size: 36px; font-weight: 900; color: #0a331c; margin: 4px 0; letter-spacing: -0.5px; line-height: 1.2;">${streakBox.big}</div>
             <div style="font-size: 16px; color: #2e4a28; font-weight: 700; text-transform: lowercase; letter-spacing: 0.04em; line-height: 1.4;">breathing & mindfulness</div>
-            <div style="font-size: 14px; color: #526649; font-weight: 700; margin-top: 2px; line-height: 1.4;">streak alive! 🔥</div>
+            <div style="font-size: 14px; color: #526649; font-weight: 700; margin-top: 2px; line-height: 1.4;">${streakBox.under}</div>
           </div>
+
+          ${freezeLine ? `<p style="color: #526649; font-size: 14px; line-height: 1.6; text-align: center; margin: 0;">❄️ ${freezeLine}</p>` : ''}
 
           <div style="margin: 32px 0 16px 0; text-align: center;">
             <a href="${appUrl}" style="background-color: #0a331c; color: #ffffff; padding: 15px 36px; text-decoration: none; border-radius: 14px; font-weight: 700; font-size: 15px; display: inline-block; box-shadow: 0 4px 14px rgba(10,51,28,0.22); letter-spacing: 0.01em;">
@@ -218,7 +295,7 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
         type: 'streak_reminder',
         channel: 'email',
         title: subject,
-        body: `${partTitle} breathing session reminder sent: ${displayStreak}-day streak alive.`,
+        body: `${partTitle} breathing session reminder sent: ${currentStreak ? `${currentStreak}-day streak alive` : 'no streak at the moment'}.`,
         isRead: false,
         emailStatus: sent ? 'sent' : 'failed',
         emailSentAt: sent ? new Date() : null,

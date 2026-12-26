@@ -35,7 +35,7 @@ class BreathingController {
 
   static getHistory = asyncHandler(
     async (req: Request, res: Response, next: NextFunction) => {
-      const limit = parseInt(req.query.limit as string) || 20;
+      const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 20, 1), 2000);
       const history = await breathingService.getSessionHistory(req.user._id, limit);
       res.status(200).json(new ApiResponse(200, { history, sessions: history }, 'Breathing history retrieved'));
     }

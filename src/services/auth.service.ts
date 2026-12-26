@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import { User, Org, AuditLog, Subscription } from '../models';
 import sendEmail from '../utils/sendEmail';
+import { buildWelcomeEmail } from '../utils/progressEmails';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000; // 15 minutes
@@ -629,6 +630,10 @@ export const verifyEmail = async ({ token, email, otp }: { token?: string; email
     targetModel: 'User',
     targetId: user._id,
   });
+
+  // In the background: signing in must not wait for it, and sendEmail logs its own failures
+  const welcome = buildWelcomeEmail(user.name);
+  sendEmail(user.email, welcome.subject, welcome.html);
 
   return { accessToken, refreshToken, user: sanitize(user), message: 'Email verified successfully!' };
 };

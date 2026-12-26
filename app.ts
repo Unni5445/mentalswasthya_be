@@ -25,9 +25,10 @@ import meditationRoutes from "./src/routes/meditation.routes";
 import supportRoutes from "./src/routes/support.routes";
 import pricingRoutes from "./src/routes/pricing.routes";
 import reviewRoutes from "./src/routes/review.routes";
+import articleRoutes from "./src/routes/article.routes";
 import userRoutes from "./src/routes/user.routes";
 import subscriptionRoutes from "./src/routes/subscription.routes";
-import { sendStreakReminders } from "./src/services/streak.service";
+import { sendFreezeUsedEmails, sendStreakReminders } from "./src/services/streak.service";
 
 dotenv.config();
 const app = express();
@@ -93,6 +94,7 @@ app.use("/api/meditation", meditationRoutes);
 app.use("/api/support", supportRoutes);
 app.use("/api/pricing", pricingRoutes);
 app.use("/api/reviews", reviewRoutes);
+app.use("/api/articles", articleRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/subscription", subscriptionRoutes);
 
@@ -113,6 +115,10 @@ const runStreakReminders = async () => {
   }
 };
 
+// "A streak freeze was used" emails: looks at each streak once a day, so running often only helps after sleep
+const runFreezeEmails = () =>
+  sendFreezeUsedEmails().catch((err) => console.error("[Cron Error] Streak freeze emails job failed:", err));
+
 // DB Connection
 mongoose
   .connect(process.env.MONGO_URI!)
@@ -120,6 +126,7 @@ mongoose
     console.log("MongoDB connected successfully");
     // The host stops the server when it is idle: on waking, send what was missed straight away
     if (!customCron) runStreakReminders();
+    runFreezeEmails();
   })
   .catch((err) => console.log("MongoDB connection failed:", err.message));
 
@@ -134,6 +141,7 @@ app.listen(PORT, () => {
   const streakCron = process.env.STREAK_REMINDER_CRON || "* * * * *";
   const cronTimezone = process.env.CRON_TIMEZONE || "Asia/Kolkata";
   cron.schedule(streakCron, runStreakReminders, { timezone: cronTimezone });
+  cron.schedule("*/5 * * * *", runFreezeEmails, { timezone: cronTimezone });
   console.log(`[Cron] Streak reminders scheduled at: ${streakCron} (${cronTimezone})`);
 });
 

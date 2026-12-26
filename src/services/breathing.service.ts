@@ -29,6 +29,7 @@ export const completeSession = async (
     session = await BreathingSession.findOne({ _id: sessionId, user: userId });
   }
 
+  const newSession = !session?.isCompleted; // false when the app reports the same session again
   const finalCompletedSeconds =
     completedSeconds !== undefined && completedSeconds !== null
       ? Number(completedSeconds)
@@ -71,7 +72,7 @@ export const completeSession = async (
   });
 
   // Update streak
-  const streak = await streakService.recordSession(userId, session.completedAt || undefined);
+  const streak = await streakService.recordSession(userId, session.completedAt || undefined, newSession);
 
   // In-app notification for completed breathing session
   try {

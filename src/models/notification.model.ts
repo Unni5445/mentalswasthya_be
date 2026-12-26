@@ -6,6 +6,7 @@ export interface INotification extends Document {
   type:
     | 'streak_reminder'
     | 'streak_milestone'
+    | 'streak_freeze'
     | 'session_completed'
     | 'subscription_expiring'
     | 'subscription_expired'
@@ -30,6 +31,7 @@ const notificationSchema = new Schema<INotification>(
       enum: [
         'streak_reminder',
         'streak_milestone',
+        'streak_freeze',
         'session_completed',
         'subscription_expiring',
         'subscription_expired',
