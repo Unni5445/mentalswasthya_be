@@ -84,6 +84,8 @@ export const getStreak = async (userId: any) => {
 };
 
 const REMINDER_GRACE_MINUTES = 10;
+// If the server was asleep or restarting at the chosen time, the reminder still goes out up to this much later
+const REMINDER_CATCH_UP_MINUTES = 180;
 
 // matchTime: only users whose chosen reminder time has just arrived (used by the cron).
 // Without it (manual trigger) every enabled user is considered.
@@ -103,14 +105,19 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
   const users = await User.find({ isActive: true, isEmailVerified: true, streakReminderEnabled: { $ne: false } }).select('name email weeklyOff streakReminderTime streakReminderUpdatedAt');
   let sentCount = 0;
   let skippedOffCount = 0;
+  let failedCount = 0;
 
   for (const user of users) {
     try {
       if (opts.matchTime) {
         const [h, m] = (user.streakReminderTime || '21:00').split(':').map(Number);
         const userMin = h * 60 + m;
-        // Due from the chosen minute; a short grace period covers a missed tick (the per-day check below stops repeats)
-        if (nowMin < userMin || nowMin >= userMin + REMINDER_GRACE_MINUTES) continue;
+        // Due from the chosen minute, with time to catch up (the per-day check below stops repeats). A time picked
+        // after it had already passed today only gets the short grace period, so saving "07:00" at 09:00 sends nothing.
+        const dueAt = new Date(startOfDay.getTime() + userMin * 60 * 1000);
+        const setAfterDue = !!user.streakReminderUpdatedAt && user.streakReminderUpdatedAt > dueAt;
+        const windowMinutes = setAfterDue ? REMINDER_GRACE_MINUTES : REMINDER_CATCH_UP_MINUTES;
+        if (nowMin < userMin || nowMin >= userMin + windowMinutes) continue;
       }
 
       const weeklyOff = user.weeklyOff?.length ? user.weeklyOff : ['SUN'];
@@ -191,7 +198,7 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
         </div>
       `;
 
-      await sendEmail(user.email, subject, html);
+      const sent = await sendEmail(user.email, subject, html); // null when the email could not be sent
 
       await Notification.create({
         user: user._id,
@@ -200,17 +207,18 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
         title: subject,
         body: `Evening breathing session reminder sent: ${displayStreak}-day streak alive.`,
         isRead: false,
-        emailStatus: 'sent',
-        emailSentAt: new Date(),
+        emailStatus: sent ? 'sent' : 'failed',
+        emailSentAt: sent ? new Date() : null,
       });
 
-      sentCount++;
+      if (sent) sentCount++;
+      else failedCount++;
     } catch (err) {
       console.error(`[Streak Reminder Error] User: ${user.email}:`, err);
     }
   }
 
-  console.log(`[Streak Reminders] Dispatched ${sentCount} reminders (skipped ${skippedOffCount} on weekly off).`);
-  return { count: sentCount, skippedOffCount, message: `Dispatched ${sentCount} streak reminder emails (${skippedOffCount} skipped on weekly off).` };
+  console.log(`[Streak Reminders] Dispatched ${sentCount} reminders (skipped ${skippedOffCount} on weekly off, ${failedCount} failed to send).`);
+  return { count: sentCount, skippedOffCount, failedCount, message: `Dispatched ${sentCount} streak reminder emails (${skippedOffCount} skipped on weekly off).` };
 };
 

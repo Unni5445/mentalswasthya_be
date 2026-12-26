@@ -96,10 +96,31 @@ app.use("/api/reviews", reviewRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/subscription", subscriptionRoutes);
 
+// Streak reminders are per-user (profile -> Streak reminder), so by default check every minute and send to
+// users whose chosen time has arrived. Setting STREAK_REMINDER_CRON keeps the old single run for everyone.
+const customCron = !!process.env.STREAK_REMINDER_CRON;
+let remindersRunning = false;
+const runStreakReminders = async () => {
+  if (remindersRunning) return; // a slow run must not overlap the next tick and send twice
+  remindersRunning = true;
+  try {
+    const res = await sendStreakReminders({ matchTime: !customCron });
+    if (customCron || res.count || res.failedCount) console.log("[Cron] Daily streak reminders finished:", res);
+  } catch (err) {
+    console.error("[Cron Error] Streak reminders job failed:", err);
+  } finally {
+    remindersRunning = false;
+  }
+};
+
 // DB Connection
 mongoose
   .connect(process.env.MONGO_URI!)
-  .then(() => console.log("MongoDB connected successfully"))
+  .then(() => {
+    console.log("MongoDB connected successfully");
+    // The host stops the server when it is idle: on waking, send what was missed straight away
+    if (!customCron) runStreakReminders();
+  })
   .catch((err) => console.log("MongoDB connection failed:", err.message));
 
 // Error Handling
@@ -110,25 +131,9 @@ const PORT = process.env.PORT || 8080;
 app.listen(PORT, () => {
   console.log(`server run successfully http://localhost:${PORT}`);
 
-  // Schedule daily streak reminder cron job (default: 21:00 daily IST)
-  // Reminders are per-user (profile -> Streak reminder), so by default check every minute and send to
-  // users whose chosen time has just arrived. Setting STREAK_REMINDER_CRON keeps the old single run.
-  const customCron = !!process.env.STREAK_REMINDER_CRON;
   const streakCron = process.env.STREAK_REMINDER_CRON || "* * * * *";
   const cronTimezone = process.env.CRON_TIMEZONE || "Asia/Kolkata";
-  cron.schedule(
-    streakCron,
-    async () => {
-      console.log("[Cron] Running daily streak reminders job...");
-      try {
-        const res = await sendStreakReminders({ matchTime: !customCron });
-        console.log("[Cron] Daily streak reminders finished:", res);
-      } catch (err) {
-        console.error("[Cron Error] Streak reminders job failed:", err);
-      }
-    },
-    { timezone: cronTimezone }
-  );
+  cron.schedule(streakCron, runStreakReminders, { timezone: cronTimezone });
   console.log(`[Cron] Streak reminders scheduled at: ${streakCron} (${cronTimezone})`);
 });
 
