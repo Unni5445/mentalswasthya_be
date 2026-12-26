@@ -55,9 +55,9 @@ export const protect = async (req: Request, res: Response, next: NextFunction) =
       return;
     }
 
-    // ── One Login, One Device Policy Enforcement ──
+    // ── One Login, One Device Policy Enforcement (super admins are exempt) ──
     const incomingDeviceId = (req.headers['x-device-id'] as string) || decoded.deviceId;
-    if (user.currentDeviceId && incomingDeviceId && user.currentDeviceId !== incomingDeviceId) {
+    if (user.role !== 'super_admin' && user.currentDeviceId && incomingDeviceId && user.currentDeviceId !== incomingDeviceId) {
       res.status(401).json({
         success: false,
         code: 'DEVICE_SWITCHED',

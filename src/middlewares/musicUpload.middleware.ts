@@ -1,6 +1,7 @@
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import ErrorResponse from '../utils/errorResponse';
 
 // Ensure upload directory exists
 const uploadDir = 'uploads/music';
@@ -23,13 +24,13 @@ const fileFilter = (req: any, file: any, cb: any) => {
     if (file.mimetype.startsWith('audio/')) {
       cb(null, true);
     } else {
-      cb(new Error('Only audio files are allowed'), false);
+      cb(new ErrorResponse('Only audio files are allowed', 400), false);
     }
   } else if (file.fieldname === 'thumbnail') {
     if (file.mimetype.startsWith('image/')) {
       cb(null, true);
     } else {
-      cb(new Error('Only image files are allowed'), false);
+      cb(new ErrorResponse('Only image files are allowed', 400), false);
     }
   } else {
     cb(null, true);

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import NotificationController from '../controllers/notification.controller';
 import { protect } from '../middlewares/protect.middleware';
+import { authorize } from '../middlewares/rbac.middleware';
 
 const router = Router();
 
@@ -65,7 +66,8 @@ router.patch('/:id/read', NotificationController.markRead);
  *         description: All notifications marked as read
  */
 router.patch('/read-all', NotificationController.markAllRead);
-router.post('/streak-reminders', NotificationController.triggerStreakReminders);
+// Sends reminders to all users, so admins only
+router.post('/streak-reminders', authorize('super_admin'), NotificationController.triggerStreakReminders);
 router.delete('/', NotificationController.clearAll);
 router.delete('/:id', NotificationController.deleteOne);
 

@@ -5,6 +5,10 @@ dotenv.config();
 
 const sendEmail = async (to: string, subject: string, html: string, replyTo?: string) => {
   try {
+    if (!process.env.SMTP_PASS) {
+      throw new Error('SMTP_PASS is not set, so no email can be sent');
+    }
+
     const port = parseInt(process.env.SMTP_PORT || '465');
     const isSecure = port === 465 || process.env.SMTP_SECURE === 'true';
 
@@ -14,7 +18,7 @@ const sendEmail = async (to: string, subject: string, html: string, replyTo?: st
       secure: isSecure,
       auth: {
         user: process.env.SMTP_USER || 'team@mentalswasthya.com',
-        pass: process.env.SMTP_PASS || 'Teammental1234@',
+        pass: process.env.SMTP_PASS,
       },
       tls: {
         rejectUnauthorized: false,

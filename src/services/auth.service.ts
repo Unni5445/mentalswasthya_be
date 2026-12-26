@@ -104,7 +104,6 @@ export const individualRegister = async ({ name, email, password, referralCode, 
   `;
 
   await sendEmail(user.email, 'Mental Swasthya - Verify Your Email', html);
-  console.log(`[MentalSwasthya Auth] Email Verification sent to ${user.email}. URL: ${verifyUrl} | OTP: ${otp}`);
 
   return {
     requiresEmailVerification: true,
@@ -262,7 +261,9 @@ export const login = async (
   }
 
   // ── Two-Factor Authentication (2FA) & One-Device Policy Enforcement ──
-  const incomingDeviceId = deviceId || null;
+  // Super admins sign in with email and password only: no device code, and no one-device limit
+  const isSuperAdmin = user.role === 'super_admin';
+  const incomingDeviceId = isSuperAdmin ? null : deviceId || null;
   const incomingDeviceName = deviceName || (userAgent ? userAgent.slice(0, 50) : 'Web Device');
 
   if (incomingDeviceId && user.currentDeviceId && user.currentDeviceId !== incomingDeviceId) {
@@ -292,7 +293,6 @@ export const login = async (
     `;
 
     await sendEmail(user.email, 'Mental Swasthya - New Device 2FA Code', html);
-    console.log(`[MentalSwasthya 2FA] Sent code to ${user.email}: ${twoFactorOtp} for device ${incomingDeviceId}`);
 
     return {
       requires2FA: true,
@@ -304,7 +304,10 @@ export const login = async (
   }
 
   // Same device or first device registered:
-  if (incomingDeviceId) {
+  if (isSuperAdmin) {
+    user.currentDeviceId = null;
+    user.currentDeviceName = null;
+  } else if (incomingDeviceId) {
     user.currentDeviceId = incomingDeviceId;
     user.currentDeviceName = incomingDeviceName;
   }
@@ -384,7 +387,8 @@ export const resend2FA = async ({ email, deviceId, deviceName }: any) => {
   const user = await User.findOne({ email: email.toLowerCase().trim() }).select(
     '+twoFactorOtp +twoFactorOtpExpires +twoFactorPendingDeviceId +twoFactorPendingDeviceName'
   );
-  if (!user) {
+  // Super admins never use device codes, so none is created that could stand in for their password
+  if (!user || user.role === 'super_admin') {
     return { message: 'If this email is registered, a new verification code has been sent.' };
   }
 
@@ -500,8 +504,6 @@ export const forgotPassword = async (email: string) => {
   `;
 
   await sendEmail(user.email, 'Mental Swasthya - Password Reset Code', html);
-
-  console.log(`[MentalSwasthya Auth] Password reset requested for ${user.email}. Reset URL: ${resetUrl} | OTP: ${otp}`);
 
   return {
     message: 'If this email is registered, you will receive a password reset code and link.',
@@ -680,7 +682,6 @@ export const resendVerification = async (email: string) => {
   `;
 
   await sendEmail(user.email, 'Mental Swasthya - Verify Your Email', html);
-  console.log(`[MentalSwasthya Auth] Resent Email Verification to ${user.email}. URL: ${verifyUrl} | OTP: ${otp}`);
 
   return { message: 'A new verification code and link has been sent to your email.' };
 };

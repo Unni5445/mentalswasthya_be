@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import AffirmationController from '../controllers/affirmation.controller';
 import { protect } from '../middlewares/protect.middleware';
+import { authorize } from '../middlewares/rbac.middleware';
 import { affirmationUpload } from '../middlewares/affirmationUpload.middleware';
 
 const router = Router();
@@ -13,6 +14,9 @@ const router = Router();
  */
 
 router.use(protect);
+
+// This library is shared by every user, so only admins may add or remove tracks
+const adminOnly = authorize('super_admin');
 
 /**
  * @swagger
@@ -42,6 +46,7 @@ router.use(protect);
  */
 router.post(
   '/upload',
+  adminOnly,
   affirmationUpload.fields([
     { name: 'audio', maxCount: 1 },
     { name: 'thumbnail', maxCount: 1 }
@@ -51,6 +56,7 @@ router.post(
 
 router.post(
   '/',
+  adminOnly,
   affirmationUpload.fields([
     { name: 'audio', maxCount: 1 },
     { name: 'thumbnail', maxCount: 1 }
@@ -130,6 +136,6 @@ router.post('/:id/favorite', AffirmationController.toggleFavorite);
  *       200:
  *         description: Affirmation deleted successfully
  */
-router.delete('/:id', AffirmationController.deleteAffirmation);
+router.delete('/:id', adminOnly, AffirmationController.deleteAffirmation);
 
 export default router;

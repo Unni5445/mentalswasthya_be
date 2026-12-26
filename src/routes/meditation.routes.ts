@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import MeditationController from '../controllers/meditation.controller';
 import { protect } from '../middlewares/protect.middleware';
+import { authorize } from '../middlewares/rbac.middleware';
 import { meditationUpload } from '../middlewares/meditationUpload.middleware';
 
 const router = Router();
@@ -13,6 +14,9 @@ const router = Router();
  */
 
 router.use(protect);
+
+// This library is shared by every user, so only admins may add or remove tracks
+const adminOnly = authorize('super_admin');
 
 /**
  * @swagger
@@ -42,6 +46,7 @@ router.use(protect);
  */
 router.post(
   '/upload',
+  adminOnly,
   meditationUpload.fields([
     { name: 'audio', maxCount: 1 },
     { name: 'thumbnail', maxCount: 1 }
@@ -51,6 +56,7 @@ router.post(
 
 router.post(
   '/',
+  adminOnly,
   meditationUpload.fields([
     { name: 'audio', maxCount: 1 },
     { name: 'thumbnail', maxCount: 1 }
@@ -130,6 +136,6 @@ router.post('/:id/favorite', MeditationController.toggleFavorite);
  *       200:
  *         description: Meditation deleted successfully
  */
-router.delete('/:id', MeditationController.deleteMeditation);
+router.delete('/:id', adminOnly, MeditationController.deleteMeditation);
 
 export default router;

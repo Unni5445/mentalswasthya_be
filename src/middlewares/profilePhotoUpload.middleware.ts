@@ -1,6 +1,7 @@
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import ErrorResponse from '../utils/errorResponse';
 
 const uploadDir = 'uploads/profiles';
 if (!fs.existsSync(uploadDir)) {
@@ -22,7 +23,7 @@ const fileFilter = (req: any, file: any, cb: any) => {
   if (allowedMime.includes(file.mimetype.toLowerCase())) {
     cb(null, true);
   } else {
-    cb(new Error('Only image files (JPEG, PNG, WebP) are allowed'), false);
+    cb(new ErrorResponse('Only image files (JPEG, PNG, WebP) are allowed', 400), false);
   }
 };
 

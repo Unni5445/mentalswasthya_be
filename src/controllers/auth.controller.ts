@@ -22,6 +22,11 @@ class AuthController {
   static corporateRegister = asyncHandler(
     async (req: Request, res: Response, next: NextFunction) => {
       const { name, email, password, orgId, role } = req.body;
+      // An org admin may only create members of an organisation, never a platform admin
+      if (role !== undefined && !['employee', 'org_admin'].includes(role) && req.user.role !== 'super_admin') {
+        res.status(403).json({ success: false, message: 'Not allowed to assign this role' });
+        return;
+      }
       const result = await authService.corporateRegister({ name, email, password, orgId, role });
       res.cookie('refreshToken', result.refreshToken, cookieOptions);
       res.status(201).json(new ApiResponse(201, { accessToken: result.accessToken, user: result.user }));
