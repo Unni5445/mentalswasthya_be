@@ -13,6 +13,7 @@ import SupportMessage from './support.model';
 import CustomBreathingPreset from './custombreathingpreset.model';
 import Review from './review.model';
 import CorporateEnquiry from './corporateenquiry.model';
+import Article from './article.model';
 
 export {
   User,
@@ -30,5 +31,6 @@ export {
   CustomBreathingPreset,
   Review,
   CorporateEnquiry,
+  Article,
 };
 

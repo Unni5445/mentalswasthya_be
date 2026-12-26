@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import AdminController from '../controllers/admin.controller';
 import ReviewController from '../controllers/review.controller';
+import ArticleController from '../controllers/article.controller';
 import SupportController from '../controllers/support.controller';
 import { protect } from '../middlewares/protect.middleware';
 import { authorize } from '../middlewares/rbac.middleware';
@@ -273,6 +274,12 @@ router.get('/reviews', ReviewController.getAllReviews);
 router.post('/reviews', ReviewController.createReview);
 router.patch('/reviews/:reviewId', ReviewController.updateReview);
 router.delete('/reviews/:reviewId', ReviewController.deleteReview);
+
+// ─── Curated articles (landing page content) ───
+router.get('/articles', ArticleController.getAllArticles);
+router.post('/articles', ArticleController.createArticle);
+router.patch('/articles/:articleId', ArticleController.updateArticle);
+router.delete('/articles/:articleId', ArticleController.deleteArticle);
 
 // ─── Support inbox (contact form messages) ───
 router.get('/support-messages', SupportController.listSupportMessages);
