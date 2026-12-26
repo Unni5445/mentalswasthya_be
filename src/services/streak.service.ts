@@ -1,7 +1,8 @@
 import { Streak, User, BreathingSession, Notification } from '../models';
 import sendEmail from '../utils/sendEmail';
+import { getToday, isExcusedDay, isVacationDay, Vacation } from '../utils/vacation';
 
-export const getEffectiveCurrentStreak = (streak: any, weeklyOff: string[] = ['SUN']): number => {
+export const getEffectiveCurrentStreak = (streak: any, weeklyOff: string[] = ['SUN'], vacations: Vacation[] = []): number => {
   if (!streak || !streak.lastSessionDate || streak.currentStreak <= 0) {
     return 0;
   }
@@ -13,7 +14,6 @@ export const getEffectiveCurrentStreak = (streak: any, weeklyOff: string[] = ['S
   last.setHours(0, 0, 0, 0);
 
   const DAY_MS = 86400000;
-  const DAY_CODES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
   const diffDays = Math.round((today.getTime() - last.getTime()) / DAY_MS);
 
@@ -27,8 +27,7 @@ export const getEffectiveCurrentStreak = (streak: any, weeklyOff: string[] = ['S
 
   for (let i = 1; i < diffDays; i++) {
     const intermediateDate = new Date(last.getTime() + i * DAY_MS);
-    const dayCode = DAY_CODES[intermediateDate.getDay()];
-    if (!weeklyOff.includes(dayCode)) {
+    if (!isExcusedDay(intermediateDate, weeklyOff, vacations)) {
       return 0;
     }
   }
@@ -44,11 +43,11 @@ export const recordSession = async (userId: any, sessionDate?: Date | null) => {
     streak = new Streak({ user: userId });
   }
 
-  const user = await User.findById(userId).select('weeklyOff');
+  const user = await User.findById(userId).select('weeklyOff vacations');
   const weeklyOff = user?.weeklyOff?.length ? user.weeklyOff : ['SUN'];
 
-  // Use the method defined in the model with user's weeklyOff settings
-  streak.recordSession(date, weeklyOff);
+  // Use the method defined in the model with user's rest day and vacation settings
+  streak.recordSession(date, weeklyOff, user?.vacations);
   
   // Check for milestones (e.g., 7 days, 30 days)
   const milestoneValues = [7, 30, 90, 365];
@@ -72,10 +71,10 @@ export const getStreak = async (userId: any) => {
     streak = await Streak.create({ user: userId });
   }
 
-  const user = await User.findById(userId).select('weeklyOff');
+  const user = await User.findById(userId).select('weeklyOff vacations');
   const weeklyOff = user?.weeklyOff?.length ? user.weeklyOff : ['SUN'];
 
-  const effectiveStreak = getEffectiveCurrentStreak(streak, weeklyOff);
+  const effectiveStreak = getEffectiveCurrentStreak(streak, weeklyOff, user?.vacations);
 
   return {
     ...streak.toObject(),
@@ -128,12 +127,13 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
   const startOfDay = new Date(new Date().setSeconds(0, 0) - nowMin * 60 * 1000);
 
   // Always read the user's current on/off + time from the database, so the latest change in their profile applies
-  const users = await User.find({ isActive: true, isEmailVerified: true, streakReminderEnabled: { $ne: false } }).select('name email weeklyOff streakReminderTime streakReminderUpdatedAt');
+  const users = await User.find({ isActive: true, isEmailVerified: true, streakReminderEnabled: { $ne: false } }).select('name email weeklyOff vacations streakReminderTime streakReminderUpdatedAt');
   const wording = getReminderWording(nowH % 24);
   const partTitle = wording.part.charAt(0).toUpperCase() + wording.part.slice(1);
   let sentCount = 0;
   let skippedOffCount = 0;
   let failedCount = 0;
+  const today = getToday();
 
   for (const user of users) {
     try {
@@ -155,6 +155,9 @@ export const sendStreakReminders = async (opts: { matchTime?: boolean } = {}) =>
         skippedOffCount++;
         continue;
       }
+
+      // Vacation mode pauses reminders
+      if (isVacationDay(today, user.vacations)) continue;
 
       // Check if user completed any breathing session today
       const sessionToday = await BreathingSession.findOne({

@@ -17,6 +17,7 @@ export interface IUser extends Document, ISoftDelete {
   avatar?: string | null;
   appStartOption: 'first_login_of_day' | 'every_login' | 'manual';
   weeklyOff: string[];
+  vacations: { from: string; to: string }[];
   streakReminderEnabled: boolean;
   streakReminderTime: string;
   streakReminderUpdatedAt?: Date | null;
@@ -78,6 +79,12 @@ const userSchema = new Schema<IUser>(
       type: [String],
       enum: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
       default: ['SUN'],
+    },
+
+    // Vacation mode: calendar days "YYYY-MM-DD", both included. Finished ones are kept (see utils/vacation.ts)
+    vacations: {
+      type: [{ _id: false, from: { type: String, required: true }, to: { type: String, required: true } }],
+      default: [],
     },
 
     streakReminderEnabled: { type: Boolean, default: true },

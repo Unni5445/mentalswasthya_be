@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { isExcusedDay, Vacation } from '../utils/vacation';
 
 export interface IStreak extends Document {
   user: mongoose.Types.ObjectId;
@@ -10,7 +11,7 @@ export interface IStreak extends Document {
     streak: number;
     achievedAt: Date;
   }>;
-  recordSession(sessionDate: Date, weeklyOff?: string[]): void;
+  recordSession(sessionDate: Date, weeklyOff?: string[], vacations?: Vacation[]): void;
 }
 
 const streakSchema = new Schema<IStreak>(
@@ -34,7 +35,7 @@ const streakSchema = new Schema<IStreak>(
 );
 
 // Call after every completed BreathingSession
-streakSchema.methods.recordSession = function (sessionDate: Date, weeklyOff: string[] = ['SUN']) {
+streakSchema.methods.recordSession = function (sessionDate: Date, weeklyOff: string[] = ['SUN'], vacations: Vacation[] = []) {
   const today = new Date(sessionDate);
   today.setHours(0, 0, 0, 0);
 
@@ -44,7 +45,6 @@ streakSchema.methods.recordSession = function (sessionDate: Date, weeklyOff: str
   }
 
   const DAY_MS = 86400000;
-  const DAY_CODES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
   if (!last) {
     this.currentStreak = 1; // first session
@@ -57,19 +57,18 @@ streakSchema.methods.recordSession = function (sessionDate: Date, weeklyOff: str
       // Direct consecutive day
       this.currentStreak += 1;
     } else if (diffDays > 1) {
-      // Check if all skipped days in between were excused weekly off days
+      // Check if all skipped days in between were excused (weekly off or vacation)
       let allIntermediateWereOff = true;
       for (let i = 1; i < diffDays; i++) {
         const intermediateDate = new Date(last.getTime() + i * DAY_MS);
-        const dayCode = DAY_CODES[intermediateDate.getDay()];
-        if (!weeklyOff.includes(dayCode)) {
+        if (!isExcusedDay(intermediateDate, weeklyOff, vacations)) {
           allIntermediateWereOff = false;
           break;
         }
       }
 
       if (allIntermediateWereOff) {
-        // Continued across weekly off
+        // Continued across weekly off or vacation
         this.currentStreak += 1;
       } else {
         // Missed an active day, reset

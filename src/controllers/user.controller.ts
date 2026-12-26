@@ -4,6 +4,7 @@ import asyncHandler from '../utils/asyncHandler';
 import ApiResponse from '../utils/ApiResponse';
 import { User, AuditLog } from '../models';
 import * as streakService from '../services/streak.service';
+import { applyVacationChange, getVacationInfo } from '../utils/vacation';
 
 const sanitizeUser = (user: any) => ({
   _id: user._id,
@@ -18,6 +19,7 @@ const sanitizeUser = (user: any) => ({
   avatar: user.photoUrl || user.avatar || null,
   appStartOption: user.appStartOption,
   weeklyOff: user.weeklyOff && user.weeklyOff.length ? user.weeklyOff : ['SUN'],
+  vacation: getVacationInfo(user.vacations),
   streakReminderEnabled: user.streakReminderEnabled !== false,
   streakReminderTime: user.streakReminderTime || '21:00',
   isActive: user.isActive,
@@ -75,6 +77,7 @@ class UserController {
       photoUrl,
       avatar,
       weeklyOff,
+      vacation,
       streakReminderEnabled,
       streakReminderTime,
       appStartOption,
@@ -122,6 +125,10 @@ class UserController {
       if (validDays.includes(upper)) {
         user.weeklyOff = [upper];
       }
+    }
+
+    if (vacation && typeof vacation === 'object') {
+      user.vacations = applyVacationChange(user.vacations, vacation);
     }
 
     if (typeof streakReminderEnabled === 'boolean') {
