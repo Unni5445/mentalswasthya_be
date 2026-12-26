@@ -156,7 +156,7 @@ class SupportController {
       sendEmail(supportEmail, team.subject, team.html, enquiry.email).catch((err) =>
         console.error('[Corporate Enquiry] Error notifying team:', err)
       );
-      const ack = buildAcknowledgement(enquiry, supportEmail);
+      const ack = buildAcknowledgement(enquiry);
       sendEmail(enquiry.email, ack.subject, ack.html, supportEmail).catch((err) =>
         console.error('[Corporate Enquiry] Error sending acknowledgement:', err)
       );

@@ -5,26 +5,33 @@ const esc = (v: string) =>
 
 const APP_NAME = 'Mental Swasthya';
 
-// Automatic reply to a corporate enquiry. Contact person and company come from the enquiry form;
-// the signature comes from the environment (CORPORATE_REPLY_NAME / _TITLE / _PHONE) and any line left empty is skipped.
-export const buildAcknowledgement = (e: { name: string; company: string }, _supportEmail?: string) => {
-  const signerName = process.env.CORPORATE_REPLY_NAME || `${APP_NAME} Team`;
-  const signerTitle = process.env.CORPORATE_REPLY_TITLE || '';
-  const signerPhone = process.env.CORPORATE_REPLY_PHONE || '';
-  const signature = [signerName, signerTitle, APP_NAME, signerPhone].filter(Boolean).map(esc).join('<br>');
+type Enquiry = { name: string; company: string; phone: string; email: string; teamSize: string; country: string };
 
+// Automatic reply to a corporate enquiry, with a summary of what was entered in the form.
+export const buildAcknowledgement = (e: Enquiry) => {
   const p = 'style="margin: 0 0 16px; font-size: 15px; color: #22331b; line-height: 1.6;"';
+  const summary = [
+    ['Name', e.name],
+    ['Company', e.company],
+    ['Mobile', e.phone],
+    ['Email', e.email],
+    ['No. of employees', e.teamSize.replace('-', '–')],
+    ['Country', e.country],
+  ];
   return {
     subject: `Re: Corporate Wellness Inquiry – ${APP_NAME} x ${e.company}`,
     html: `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 8px;">
-      <p ${p}>Dear ${esc(e.name)},</p>
-      <p ${p}>Thank you for reaching out and expressing interest in ${APP_NAME} for ${esc(e.company)}. We are excited about the opportunity to support your team's health and well-being goals.</p>
-      <p ${p}>${APP_NAME} is designed to help organizations boost employee engagement, reduce burnout, and build healthier workplace habits through science-backed wellness tools like intention login, breathing exercises, meditations, and affirmations.</p>
-      <p ${p}>We would love to schedule a brief 15-minute discovery call and live demo to walk you through how the platform works. Please let us know your convenient time and date.</p>
-      <p ${p}>Looking forward to connecting soon!</p>
+      <p ${p}>Hello ${esc(e.name)},</p>
+      <p ${p}>Thank you for reaching out to ${APP_NAME}. We have received your inquiry regarding Corporate Enquiry for ${esc(e.company)}.<br>We are excited about the opportunity to support your team's health and well-being goals.</p>
+      <p ${p}>Summary of your details:</p>
+      <ul style="margin: 0 0 16px; padding-left: 22px; font-size: 15px; color: #22331b; line-height: 1.8;">
+        ${summary.map(([label, value]) => `<li>${label}: ${esc(value)}</li>`).join('\n        ')}
+      </ul>
+      <p ${p}>Our team will contact you shortly to discuss the next steps.</p>
+      <p ${p}>We look forward to connecting with you soon.</p>
       <p ${p}>Best regards,</p>
-      <p ${p}>${signature}</p>
+      <p ${p}>${APP_NAME} Support Team</p>
     </div>`,
   };
 };
