@@ -7,7 +7,9 @@ class SubscriptionController {
   static getMySubscription = asyncHandler(
     async (req: Request, res: Response, next: NextFunction) => {
       const { subscription, referral } = await subscriptionService.getSubscriptionWithReferral(req.user._id);
-      res.status(200).json(new ApiResponse(200, { subscription, referral }, 'Subscription loaded'));
+      // The app loads this before showing any page, so prices appear in the user's own currency from the start
+      const currency = req.user.currency || null;
+      res.status(200).json(new ApiResponse(200, { subscription, referral, currency }, 'Subscription loaded'));
     }
   );
 

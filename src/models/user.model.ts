@@ -16,6 +16,7 @@ export interface IUser extends Document, ISoftDelete {
   photoUrl?: string | null;
   avatar?: string | null;
   appStartOption: 'first_login_of_day' | 'every_login' | 'manual';
+  currency?: string | null;
   weeklyOff: string[];
   vacations: { from: string; to: string }[];
   streakReminderEnabled: boolean;
@@ -74,6 +75,9 @@ const userSchema = new Schema<IUser>(
       enum: ['first_login_of_day', 'every_login', 'manual'],
       default: 'first_login_of_day',
     },
+
+    // Currency the user picked for prices (a code from config/pricing); null until they choose one
+    currency: { type: String, default: null },
 
     weeklyOff: {
       type: [String],

@@ -4,6 +4,7 @@ import asyncHandler from '../utils/asyncHandler';
 import ApiResponse from '../utils/ApiResponse';
 import { User, AuditLog } from '../models';
 import * as streakService from '../services/streak.service';
+import { PRICES } from '../config/pricing';
 import { applyVacationChange, getVacationInfo } from '../utils/vacation';
 
 const sanitizeUser = (user: any) => ({
@@ -18,6 +19,7 @@ const sanitizeUser = (user: any) => ({
   photoUrl: user.photoUrl || user.avatar || null,
   avatar: user.photoUrl || user.avatar || null,
   appStartOption: user.appStartOption,
+  currency: user.currency || null,
   weeklyOff: user.weeklyOff && user.weeklyOff.length ? user.weeklyOff : ['SUN'],
   vacation: getVacationInfo(user.vacations),
   streakReminderEnabled: user.streakReminderEnabled !== false,
@@ -81,6 +83,7 @@ class UserController {
       streakReminderEnabled,
       streakReminderTime,
       appStartOption,
+      currency,
       currentPassword,
       newPassword,
       hasCompletedTour,
@@ -147,6 +150,14 @@ class UserController {
 
     if (appStartOption && ['first_login_of_day', 'every_login', 'manual'].includes(appStartOption)) {
       user.appStartOption = appStartOption;
+    }
+
+    if (currency !== undefined) {
+      if (typeof currency !== 'string' || !Object.keys(PRICES).includes(currency)) {
+        res.status(400).json(new ApiResponse(400, null, 'This currency is not available'));
+        return;
+      }
+      user.currency = currency;
     }
 
     if (typeof hasCompletedTour === 'boolean') {
