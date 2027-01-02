@@ -39,7 +39,7 @@ const subscriptionSchema = new Schema<ISubscription>(
     tier: { type: String, enum: ['free', 'pro', 'executive'], default: 'pro' },
     planName: { type: String, default: 'Wellness Pro' },
     billingCycle: { type: String, enum: ['monthly', 'annual'], default: 'annual' },
-    price: { type: Number, default: 7.99 },
+    price: { type: Number, default: 8.99 },
     autoDebit: { type: Boolean, default: true },
     autoDebitStoppedAt: { type: Date, default: null },
 

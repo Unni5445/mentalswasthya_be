@@ -82,7 +82,7 @@ export const getStreak = async (userId: any) => {
     streak = await Streak.create({ user: userId });
   }
 
-  const user = await User.findById(userId).select('weeklyOff vacations');
+  const user = await User.findById(userId).select('weeklyOff vacations createdAt');
   const weeklyOff = user?.weeklyOff?.length ? user.weeklyOff : ['SUN'];
 
   const { currentStreak: effectiveStreak, freezes } = getStreakToday(streak, weeklyOff, user?.vacations);
@@ -93,6 +93,9 @@ export const getStreak = async (userId: any) => {
     freezesAvailable: freezes,
     freezeLimit: STREAK_FREEZES,
     daysToNextFreeze: daysToNextFreeze(streak, effectiveStreak, freezes, getToday(), weeklyOff),
+    // For the dashboard's usage chart: past and planned vacations, and the day before which nothing was "missed"
+    vacations: (user?.vacations || []).map(({ from, to }) => ({ from, to })),
+    memberSince: (user as any)?.createdAt || null,
   };
 };
 

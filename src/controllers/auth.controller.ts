@@ -6,7 +6,9 @@ import ApiResponse from '../utils/ApiResponse';
 const cookieOptions: any = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
-  sameSite: 'strict',
+  // Live, the apps and this API are on different domains: with 'strict' the browser never sends the cookie, so a
+  // login could not be renewed. Other sites still can't use it: every call needs the API key and an allowed origin.
+  sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
   maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
 };
 
@@ -91,7 +93,7 @@ class AuthController {
       if (req.user) {
         await authService.logout(req.user._id, req.user.org?._id, req.ip);
       }
-      res.clearCookie('refreshToken');
+      res.clearCookie('refreshToken', { ...cookieOptions, maxAge: undefined });
       res.status(200).json(new ApiResponse(200, {}, 'Logged out'));
     }
   );

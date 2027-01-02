@@ -1,10 +1,21 @@
 import { Subscription, User } from '../models';
+import { PRICES } from '../config/pricing';
 
-// One free month per friend who joins with the user's invite link, for up to this many friends
-export const MAX_REFERRAL_REWARDS = 3;
+// One free month, once, when this many friends have joined with the user's invite link
+export const REFERRAL_FRIENDS_NEEDED = 3;
+const REFERRAL_REWARD_MONTHS = 1;
 
 // Friends who signed up with this user's link and verified their email
 const countReferrals = (userId: any) => User.countDocuments({ referredBy: userId, isEmailVerified: true });
+
+// Names of the first friends who joined: only the ones that count towards the reward, and nothing but the name
+const getReferredFriends = async (userId: any): Promise<string[]> => {
+  const friends = await User.find({ referredBy: userId, isEmailVerified: true })
+    .sort({ createdAt: 1 })
+    .limit(REFERRAL_FRIENDS_NEEDED)
+    .select('name');
+  return friends.map((f) => f.name || 'Friend');
+};
 
 // Same day of a later month, or that month's last day when it is shorter (31 Jan + 1 month = 28 Feb)
 const addMonths = (date: Date, months: number) => {
@@ -15,11 +26,12 @@ const addMonths = (date: Date, months: number) => {
   return result;
 };
 
-// Adds any free months earned by referrals that the plan doesn't have yet.
+// Adds the free month earned by referrals if the plan doesn't have it yet. Months given under the earlier rule
+// (one per friend) are kept.
 // On the free plan they are kept for later: they are added once the user moves to a paid plan.
 const applyReferralMonths = async (sub: any, joined: number) => {
   const applied = sub.referralMonths || 0;
-  const earned = Math.min(joined, MAX_REFERRAL_REWARDS);
+  const earned = joined >= REFERRAL_FRIENDS_NEEDED ? REFERRAL_REWARD_MONTHS : 0;
   if (earned <= applied || sub.tier === 'free') return sub;
 
   const now = new Date();
@@ -97,7 +109,7 @@ export const getSubscriptionWithReferral = async (userId: any) => {
       tier: 'pro',
       planName: 'Wellness Pro',
       billingCycle: 'annual',
-      price: 7.99,
+      price: PRICES.USD.plan.yearly,
       status: 'active',
       autoDebit: true,
       currentPeriodStart,
@@ -110,7 +122,12 @@ export const getSubscriptionWithReferral = async (userId: any) => {
 
   return {
     subscription: formatSubscriptionWithAlerts(sub),
-    referral: { joined, maxRewards: MAX_REFERRAL_REWARDS, monthsAdded: sub.referralMonths || 0 },
+    referral: {
+      joined,
+      friendsNeeded: REFERRAL_FRIENDS_NEEDED,
+      friends: joined > 0 ? await getReferredFriends(userId) : [],
+      monthsAdded: sub.referralMonths || 0,
+    },
   };
 };
 
@@ -131,7 +148,7 @@ export const updateSubscription = async (
   }
 
   let planName = 'Wellness Pro';
-  let price = billingCycle === 'annual' ? 7.99 : 9.99;
+  let price = billingCycle === 'annual' ? PRICES.USD.plan.yearly : PRICES.USD.plan.monthly;
 
   if (tier === 'free') {
     planName = 'Standard Calm';

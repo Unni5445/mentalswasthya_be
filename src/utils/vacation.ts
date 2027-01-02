@@ -52,6 +52,10 @@ export const getVacationInfo = (vacations: Vacation[] = []) => {
     daysPerYear: VACATION_DAYS_PER_YEAR,
     // Days already taken in finished vacations, by year; the page adds the dates being chosen
     usedDays: Object.fromEntries([year, year + 1].map((y) => [y, past.reduce((n, v) => n + daysInYear(v, y), 0)])),
+    // Finished vacations, latest first
+    history: [...past]
+      .sort((a, b) => (a.from < b.from ? 1 : -1))
+      .map((v) => ({ ...v, days: countDays(v.from, v.to) })),
   };
 };
 
